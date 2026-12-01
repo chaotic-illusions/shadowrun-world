@@ -23,7 +23,7 @@ import app.models  # noqa: F401 -- registers all ORM models with Base.metadata
 from app.routers import (
     characters, contacts, locations, organizations,
     reputation, adventure_logs, consequences, rtgs,
-    matrix_hosts, matrix_runs, campaign, catalog,
+    matrix_hosts, matrix_runs, campaign, catalog, news,
 )
 from app.routers import auth as auth_router
 from app.auth.dependencies import get_any_token
@@ -701,6 +701,7 @@ app.include_router(matrix_hosts.router,   prefix="/matrix-hosts",  tags=["Matrix
 app.include_router(matrix_runs.router,    prefix="/matrix-runs2",  tags=["Matrix Runs SR2"],    dependencies=_auth)
 app.include_router(campaign.router,       prefix="/campaign",      tags=["Campaign Clock"],     dependencies=_auth)
 app.include_router(catalog.router,        prefix="/catalog",       tags=["Catalog"],            dependencies=_auth)
+app.include_router(news.router,           prefix="/news",          tags=["News Ticker"],        dependencies=_auth)
 
 app.mount("/ui", StaticFiles(directory="frontend", html=True), name="frontend")
 # StaticFiles checks the directory exists at construction time (module import, before the lifespan

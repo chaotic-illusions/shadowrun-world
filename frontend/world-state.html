@@ -7,10 +7,11 @@
   <link rel="stylesheet" href="style.css">
   <script src="shared.js"></script>
   <script src="ambiance.js"></script>
+  <script src="news-ticker.js"></script>
 </head>
 <body>
 
-<header>
+<header class="has-ticker">
   <div class="logo">Shadowrun <em>//</em> <span class="text-cyan" style="text-shadow: var(--glow-cyan)">NA/UCAS-SEA-6A23D-PENUMBRA</span></div>
   <nav>
     <a href="world-state.html" class="active">World State</a>
@@ -23,6 +24,7 @@
     <a href="matrix-run.html">Matrix Run</a>
     <a href="matrix-designer.html" class="gm-only">Matrix Designer</a>
   </nav>
+  <div class="news-ticker" id="newsTicker" hidden aria-label="News headlines"><div class="news-ticker__track"></div></div>
 </header>
 
 <main>

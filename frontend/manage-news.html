@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>News | Shadowrun World Engine</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="shared.js"></script>
+  <script src="news-ticker.js"></script>
+  <style>
+    .nw-wrap { max-width: 1100px; }
+    .nw-box { border:1px solid #1a2a1a; background:#0d0d0d; padding:18px 20px; margin-bottom:18px; }
+    .nw-box h3 { margin:0 0 12px; color:var(--amber); letter-spacing:1px; font-size:var(--fs-xl); text-transform:uppercase; }
+    .nw-box p.hint { color:var(--text-dim); font-size:var(--fs-md); margin:0 0 14px; line-height:1.5; }
+    .nw-form { display:flex; gap:12px; align-items:flex-end; flex-wrap:wrap; }
+    .nw-form .field { display:flex; flex-direction:column; gap:5px; }
+    .nw-form label.lbl { color:var(--text-dim); font-size:var(--fs-sm); letter-spacing:1px; text-transform:uppercase; }
+    .nw-form .grow { flex:1; min-width:280px; }
+    .nw-pub { display:flex; align-items:center; gap:6px; color:var(--text); font-size:var(--fs-sm); padding-bottom:6px; }
+    .nw-table { width:100%; border-collapse:collapse; }
+    .nw-table th { text-align:left; color:var(--text-dim); font-size:var(--fs-xs); letter-spacing:1px; text-transform:uppercase; padding:4px 6px; border-bottom:1px solid #1a2a1a; }
+    .nw-table td { padding:5px 6px; border-bottom:1px solid #161616; vertical-align:middle; }
+    .nw-table input[type=text] { width:100%; }
+    .nw-table .c-n { width:34px; color:var(--text-dim); font-size:var(--fs-sm); }
+    .nw-table .c-outlet { width:150px; }
+    .nw-table .c-pub { width:46px; text-align:center; }
+    .nw-table .c-act { width:126px; white-space:nowrap; text-align:right; }
+    .nw-table tr.is-draft td { opacity:.55; }
+    .nw-count { color:var(--text-dim); font-size:var(--fs-sm); margin-left:8px; letter-spacing:0; text-transform:none; }
+  </style>
+</head>
+<body>
+
+<header class="has-ticker">
+  <div class="logo">Shadowrun <em>//</em> <span class="text-cyan" style="text-shadow: var(--glow-cyan)">NA/UCAS-SEA-6A23D-PENUMBRA</span></div>
+  <nav>
+    <a href="world-state.html">World State</a>
+    <a href="manage-characters.html">Characters</a>
+    <a href="manage-organizations.html">Organizations</a>
+    <a href="manage-locations.html">Locations</a>
+    <a href="manage-rtgs.html">RTGs</a>
+    <a href="manage-runs.html">Runs</a>
+    <a href="deck-workshop.html">Deck Workshop</a>
+    <a href="matrix-run.html">Matrix Run</a>
+    <a href="matrix-designer.html" class="gm-only">Matrix Designer</a>
+  </nav>
+  <div class="news-ticker" id="newsTicker" hidden aria-label="News headlines"><div class="news-ticker__track"></div></div>
+</header>
+
+<main class="nw-wrap">
+  <div id="nwMain" class="hidden">
+    <div class="page-title">&gt;&gt; Newsfeed Control <em class="sep">//</em> World State Ticker</div>
+    <div class="page-sub" style="color:var(--amber)">GM ONLY <span class="text-dim">&gt;&gt; published headlines scroll across the top of World State for every runner; the strip above is what they see</span></div>
+
+    <div id="globalAlert" class="alert"></div>
+
+    <div class="nw-box">
+      <h3>Add Headline</h3>
+      <div class="nw-form">
+        <div class="field">
+          <label class="lbl" for="nwOutlet">Outlet</label>
+          <input type="text" id="nwOutlet" list="nwOutlets" maxlength="60" placeholder="KSAF">
+        </div>
+        <div class="field grow">
+          <label class="lbl" for="nwHeadline">Headline</label>
+          <input type="text" id="nwHeadline" maxlength="240" placeholder="Lone Star releases footage of Redmond Stuffer Shack massacre">
+        </div>
+        <label class="nw-pub"><input type="checkbox" class="chk-select" id="nwPublished" checked> Published</label>
+        <button class="btn btn-green" id="nwAddBtn" onclick="addItem()">+ Add</button>
+      </div>
+      <datalist id="nwOutlets"></datalist>
+    </div>
+
+    <div class="nw-box">
+      <h3>Headlines <span class="nw-count" id="nwCount"></span></h3>
+      <p class="hint">Edits save as you go. The ticker shows published headlines top to bottom, numbered 1/N, and loops. Unpublished rows are drafts only you can see. The ticker holds at most 20 headlines.</p>
+      <table class="nw-table">
+        <thead><tr><th>#</th><th>Outlet</th><th>Headline</th><th>Pub</th><th></th></tr></thead>
+        <tbody id="nwRows"></tbody>
+      </table>
+      <div id="nwEmpty" class="empty-state hidden">No headlines yet.</div>
+    </div>
+  </div>
+</main>
+
+<script>
+let ITEMS = [];
+const MAX_ITEMS = 20;  // matches MAX_NEWS_ITEMS in app/schemas/news.py
+
+// Suggested outlets for the Outlet box (any outlet already in use is offered too). Invented
+// in-world channels for this campaign -- free text, so any name works.
+const PRESET_OUTLETS = [
+  'KSAF', 'KOMA', 'NewsNet', 'Metroplex Dispatch', 'Lone Star PIO', 'Barrens Bulletin',
+  'Corp Ledger', 'Puget Sound Screamsheet', 'UCAS Federal Wire', 'Salish-Shidhe Free Press',
+  'Pacific Rim Business Daily', 'Rat City Radio',
+];
+
+function alertMsg(msg, isErr) { showAlert(document.getElementById('globalAlert'), msg, !!isErr); }
+
+function syncTicker() { NewsTicker.show(document.getElementById('newsTicker'), ITEMS); }
+
+// Full rebuild of the table. Only for changes to the list itself (load, add, delete, reorder) --
+// rebuilding replaces every input, which would drop focus and anything typed after an edit.
+function render() {
+  document.getElementById('nwRows').innerHTML = ITEMS.map((it, i) => `<tr data-id="${it.id}">
+      <td class="c-n"></td>
+      <td class="c-outlet"><input type="text" maxlength="60" value="${esc(it.outlet)}" list="nwOutlets" onchange="patchItem(${it.id}, {outlet: this.value.trim()}, this)"></td>
+      <td><input type="text" maxlength="240" value="${esc(it.headline)}" onchange="patchItem(${it.id}, {headline: this.value.trim()}, this)"></td>
+      <td class="c-pub"><input type="checkbox" class="chk-select" ${it.is_published ? 'checked' : ''} onchange="patchItem(${it.id}, {is_published: this.checked}, this)"></td>
+      <td class="c-act">
+        <button class="btn btn-ghost btn-sm" title="Move up" onclick="move(${i}, -1)" ${i === 0 ? 'disabled' : ''}>&#9650;</button>
+        <button class="btn btn-ghost btn-sm" title="Move down" onclick="move(${i}, 1)" ${i === ITEMS.length - 1 ? 'disabled' : ''}>&#9660;</button>
+        <button class="btn btn-red btn-sm" title="Delete" onclick="removeItem(${it.id})">&times; Del</button>
+      </td>
+    </tr>`).join('');
+  refreshState();
+}
+
+// Everything that depends on the data but not on the inputs: ticker numbers, draft dimming,
+// counts, the outlet suggestions and the cap. Safe to run while the GM is typing.
+function refreshState() {
+  let n = 0;
+  ITEMS.forEach(it => {
+    const row = document.querySelector(`#nwRows tr[data-id="${it.id}"]`);
+    if (!row) return;
+    row.classList.toggle('is-draft', !it.is_published);
+    row.querySelector('.c-n').textContent = it.is_published ? String(++n) : '--';
+  });
+  document.getElementById('nwCount').textContent = `${n} published / ${ITEMS.length} total (max ${MAX_ITEMS})`;
+  document.getElementById('nwEmpty').classList.toggle('hidden', ITEMS.length > 0);
+  document.getElementById('nwAddBtn').disabled = ITEMS.length >= MAX_ITEMS;
+  const outlets = [...new Set([...PRESET_OUTLETS, ...ITEMS.map(it => it.outlet)])]
+    .sort((a, b) => a.localeCompare(b));
+  document.getElementById('nwOutlets').innerHTML = outlets.map(o => `<option value="${esc(o)}">`).join('');
+}
+
+async function loadItems() {
+  const res = await apiFetch('/news/');
+  if (!res.ok) await apiThrow(res);
+  ITEMS = await res.json();
+  render();
+  syncTicker();
+}
+
+async function addItem() {
+  const outlet = document.getElementById('nwOutlet').value.trim();
+  const headline = document.getElementById('nwHeadline').value.trim();
+  if (!outlet || !headline) { alertMsg('Outlet and headline are both required.', true); return; }
+  if (ITEMS.length >= MAX_ITEMS) { alertMsg(`The ticker holds at most ${MAX_ITEMS} headlines; delete one first.`, true); return; }
+  const last = ITEMS.length ? ITEMS[ITEMS.length - 1].sort_order : 0;
+  try {
+    const res = await apiFetch('/news/', { method: 'POST', body: JSON.stringify({
+      outlet, headline,
+      is_published: document.getElementById('nwPublished').checked,
+      sort_order: last + 10,
+    }) });
+    if (!res.ok) await apiThrow(res);
+    document.getElementById('nwHeadline').value = '';
+    await loadItems();
+  } catch (e) {
+    alertMsg(`Could not add headline: ${e.message || e}`, true);
+  }
+}
+
+// Saves one field. The table is not rebuilt, so focus and in-progress typing elsewhere survive.
+async function patchItem(id, fields, input) {
+  if (('outlet' in fields && !fields.outlet) || ('headline' in fields && !fields.headline)) {
+    alertMsg('Outlet and headline cannot be blank.', true);
+    const it = ITEMS.find(x => x.id === id);
+    if (it && input) input.value = 'outlet' in fields ? it.outlet : it.headline;
+    return;
+  }
+  try {
+    const res = await apiFetch(`/news/${id}`, { method: 'PATCH', body: JSON.stringify(fields) });
+    if (!res.ok) await apiThrow(res);
+    const updated = await res.json();
+    ITEMS = ITEMS.map(it => it.id === id ? updated : it);
+    // Show the server's trimmed text, unless the GM has gone back into this box.
+    if (input && input.type === 'text' && document.activeElement !== input) {
+      input.value = 'outlet' in fields ? updated.outlet : updated.headline;
+    }
+    refreshState();
+    syncTicker();
+  } catch (e) {
+    alertMsg(`Could not save: ${e.message || e}`, true);
+    await loadItems();
+  }
+}
+
+async function move(index, dir) {
+  const target = index + dir;
+  if (target < 0 || target >= ITEMS.length) return;
+  const order = ITEMS.slice();
+  [order[index], order[target]] = [order[target], order[index]];
+  try {
+    // Renumber in steps of 10 and save only the rows whose position changed.
+    for (const [i, it] of order.entries()) {
+      const want = (i + 1) * 10;
+      if (it.sort_order === want) continue;
+      const res = await apiFetch(`/news/${it.id}`, { method: 'PATCH', body: JSON.stringify({ sort_order: want }) });
+      if (!res.ok) await apiThrow(res);
+    }
+  } catch (e) {
+    alertMsg(`Could not reorder: ${e.message || e}`, true);
+  }
+  await loadItems();
+}
+
+async function removeItem(id) {
+  const it = ITEMS.find(x => x.id === id);
+  if (!it || !await showConfirm(`Delete "${it.outlet} // ${it.headline}"?`)) return;
+  try {
+    const res = await apiFetch(`/news/${id}`, { method: 'DELETE' });
+    if (!res.ok) await apiThrow(res);
+    await loadItems();
+  } catch (e) {
+    alertMsg(`Could not delete: ${e.message || e}`, true);
+  }
+}
+
+// Admin view only. Runners -- and a GM previewing as a runner -- get a blank page, matching what
+// the server allows: in runner view it returns published headlines only and refuses every edit.
+bootstrapAuth().then(async ctx => {
+  if (!ctx || !isAdminMode()) return;
+  document.getElementById('nwMain').classList.remove('hidden');
+  try { await loadItems(); } catch (e) { alertMsg(`Could not load headlines: ${e.message || e}`, true); }
+});
+</script>
+<script src="ambiance.js"></script>
+<script>Ambiance.start('coolhaze');</script>
+</body>
+</html>

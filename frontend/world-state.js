@@ -2418,7 +2418,7 @@ function wsAlert(message) {
   document.getElementById('srAlertOverlay').classList.add('open');
 }
 
-bootstrapAuth().then(u => { if (u) { loadAll(); startPolling(loadAll); } });
+bootstrapAuth().then(u => { if (u) { loadAll(); startPolling(loadAll); NewsTicker.start(document.getElementById('newsTicker')); } });
 
 // loadAll() is heavy relative to the other pages' pollers -- 6 parallel API
 // calls plus rebuilding every character/org/location/contact card's HTML --

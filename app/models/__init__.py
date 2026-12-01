@@ -11,3 +11,4 @@ from app.models.auth import UserToken  # noqa: F401
 from app.models.matrix_host import MatrixHost  # noqa: F401
 from app.models.matrix_run import MatrixRun    # noqa: F401
 from app.models.campaign import CampaignState  # noqa: F401
+from app.models.news import NewsItem  # noqa: F401

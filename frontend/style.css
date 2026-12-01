@@ -374,6 +374,37 @@ header {
 }
 .logo em { color: var(--text-dim); text-shadow: var(--glow-dim); font-style: normal; }
 
+/* News ticker (news-ticker.js): a full-width second row inside the sticky header, so it stays
+   pinned with the nav. The negative margins cancel the header's padding to run edge to edge. */
+header.has-ticker { flex-wrap: wrap; padding-bottom: 0; }
+.news-ticker {
+  flex: 0 0 calc(100% + 56px);
+  margin: 10px -28px 0;
+  overflow: hidden;
+  white-space: nowrap;
+  background: #060a06;
+  border-top: 1px solid #1a3a1a;
+  font-size: var(--fs-sm);
+  letter-spacing: 1px;
+  line-height: 1;
+  padding: 7px 0;
+}
+.news-ticker[hidden] { display: none; }
+.news-ticker__track {
+  display: inline-flex;
+  animation: news-ticker-scroll var(--ticker-dur, 40s) linear infinite;
+}
+.news-ticker__copy { display: inline-flex; }
+.news-item { display: inline-flex; align-items: baseline; gap: 8px; padding-right: 48px; }
+.news-count { color: var(--text-dim); font-size: var(--fs-xs); }
+.news-outlet { color: var(--amber); text-transform: uppercase; letter-spacing: 2px; }
+.news-sep { color: var(--text-dim); }
+.news-headline { color: var(--text-bright); }
+@keyframes news-ticker-scroll {
+  from { transform: translateX(0); }
+  to   { transform: translateX(-50%); }
+}
+
 nav { display: flex; gap: 4px; }
 nav a {
   color: var(--text-dim);
@@ -3857,6 +3888,8 @@ main:has(.md3) { max-width: 1800px; }
      wide desktop bar and wraps into a many-line block on a phone, pushing
      the nav off-screen. Shrink it and let both rows wrap instead. */
   header { flex-wrap: wrap; row-gap: 6px; padding: 10px 14px; }
+  header.has-ticker { padding-bottom: 0; }
+  .news-ticker { flex-basis: calc(100% + 28px); margin: 4px -14px 0; font-size: var(--fs-xs); }
   .logo { font-size: var(--fs-sm); letter-spacing: 1px; }
   nav { flex-wrap: wrap; }
   nav > a { padding: 5px 9px; font-size: var(--fs-sm); letter-spacing: 1px; }

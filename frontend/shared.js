@@ -245,7 +245,7 @@ function _buildCharactersNavGroup() {
 }
 
 // -- TOOLS nav group -----------------------------------------------------------
-// Folds Combat (the combat reference), Downtime, Sourcebooks, Archetypes and Tokens into one
+// Folds Combat (the combat reference), Downtime, Sourcebooks, Archetypes, News and Tokens into one
 // "TOOLS" dropdown. Every label is one word on purpose: a two-word item wraps at the menu's
 // min-width, and a taller menu drags a scrollbar onto the page (see .nav-group-menu in style.css).
 // Named TOOLS rather than the old "ADMIN CONTROL" because the group is not all admin: Tokens is
@@ -268,6 +268,7 @@ function _buildToolsNavGroup() {
     { href: 'manage-downtime.html',    label: 'Downtime',    gmOnly: true },
     { href: 'manage-sourcebooks.html', label: 'Sourcebooks', gmOnly: true },
     { href: 'manage-archetypes.html',  label: 'Archetypes',  gmOnly: true },
+    { href: 'manage-news.html',        label: 'News',        gmOnly: true },
     { href: 'manage-tokens.html',      label: 'Tokens' },
   ];
 
