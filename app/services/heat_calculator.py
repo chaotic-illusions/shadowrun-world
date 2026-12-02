@@ -94,40 +94,59 @@ STANDING_TIERS: list[tuple[int, int, str]] = [
 ]
 
 # -- Reputation tier tables ----------------------------------------------------
-# Net rep = 20 + street_cred - notoriety, clamped 0-40.  20 = neutral baseline.
+# Two separate scales. Street cred (-20 to +20) is professional reputation: how reliable the
+# shadows think a runner is. Notoriety (0-20) is infamy: what makes Johnsons and other runners
+# wary. A botched job costs street cred; a massacre earns notoriety.
 
-PC_REP_TIERS: list[tuple[int, int, str]] = [
-    ( 0,  0, "Infamous"),
-    ( 1,  1, "Pariah"),
-    ( 2,  4, "Feared"),
-    ( 5,  7, "Dangerous"),
-    ( 8, 11, "Dirty"),
-    (12, 15, "Shady"),
-    (16, 19, "Questionable"),
-    (20, 20, "Nobody"),
-    (21, 23, "Tested"),
-    (24, 26, "Proven"),
-    (27, 30, "Seasoned"),
-    (31, 33, "Dependable"),
-    (34, 36, "Professional"),
-    (37, 39, "Trusted"),
-    (40, 40, "Legend"),
+STREET_CRED_MIN, STREET_CRED_MAX = -20, 20
+NOTORIETY_MAX = 20
+
+STREET_CRED_TIERS: list[tuple[int, int, str]] = [
+    (-20, -20, "Blacklisted"),
+    (-19, -17, "Caustic"),
+    (-16, -14, "Liability"),
+    (-13, -11, "Unreliable"),
+    (-10,  -7, "Careless"),
+    ( -6,  -4, "Sloppy"),
+    ( -3,  -1, "Shaky"),
+    (  0,   0, "Nobody"),
+    (  1,   3, "Tested"),
+    (  4,   6, "Proven"),
+    (  7,  10, "Seasoned"),
+    ( 11,  13, "Dependable"),
+    ( 14,  16, "Professional"),
+    ( 17,  19, "Trusted"),
+    ( 20,  20, "Legend"),
 ]
 
-TEAM_REP_TIERS: list[tuple[int, int, str]] = [
-    ( 0,  1, "Blacklisted"),
-    ( 2,  4, "Feared"),
-    ( 5,  7, "Dangerous"),
-    ( 8, 11, "Dirty"),
-    (12, 15, "Shady"),
-    (16, 19, "Questionable"),
-    (20, 20, "Unknown"),
-    (21, 23, "Amateur"),
-    (24, 26, "Proven"),
-    (27, 30, "Experienced"),
-    (31, 33, "Dependable"),
-    (34, 36, "Professional"),
-    (37, 39, "Trusted"),
+NOTORIETY_TIERS: list[tuple[int, int, str]] = [
+    ( 0,  0, "None"),
+    ( 1,  4, "Questionable"),
+    ( 5,  8, "Shady"),
+    ( 9, 12, "Dirty"),
+    (13, 15, "Dangerous"),
+    (16, 18, "Feared"),
+    (19, 19, "Pariah"),
+    (20, 20, "Infamous"),
+]
+
+# The team's street cred is the average of its active runners'. Positive tiers keep the team
+# wording; negative tiers share the runner labels.
+TEAM_STREET_CRED_TIERS: list[tuple[int, int, str]] = [
+    (-20, -20, "Blacklisted"),
+    (-19, -17, "Caustic"),
+    (-16, -14, "Liability"),
+    (-13, -11, "Unreliable"),
+    (-10,  -7, "Careless"),
+    ( -6,  -4, "Sloppy"),
+    ( -3,  -1, "Shaky"),
+    (  0,   0, "Unknown"),
+    (  1,   3, "Amateur"),
+    (  4,   6, "Proven"),
+    (  7,  10, "Experienced"),
+    ( 11,  13, "Dependable"),
+    ( 14,  16, "Professional"),
+    ( 17,  20, "Trusted"),
 ]
 
 PA_TIERS: list[tuple[int, int, str]] = [
@@ -172,20 +191,31 @@ def standing_label(standing: int) -> str:
     return "neutral"
 
 
-def pc_rep_label(net_rep: int) -> str:
-    net_rep = max(0, min(40, net_rep))
-    for lo, hi, label in PC_REP_TIERS:
-        if lo <= net_rep <= hi:
+def _tier(value: int, tiers: list[tuple[int, int, str]]) -> str:
+    for lo, hi, label in tiers:
+        if lo <= value <= hi:
             return label
-    return "Nobody"
+    raise ValueError(f"{value} is outside every tier")
 
 
-def team_rep_label(score: int) -> str:
-    score = max(0, min(39, score))
-    for lo, hi, label in TEAM_REP_TIERS:
-        if lo <= score <= hi:
-            return label
-    return "Unknown"
+def clamp_street_cred(value: int) -> int:
+    return max(STREET_CRED_MIN, min(STREET_CRED_MAX, value))
+
+
+def clamp_notoriety(value: int) -> int:
+    return max(0, min(NOTORIETY_MAX, value))
+
+
+def street_cred_label(street_cred: int) -> str:
+    return _tier(clamp_street_cred(street_cred), STREET_CRED_TIERS)
+
+
+def notoriety_label(notoriety: int) -> str:
+    return _tier(clamp_notoriety(notoriety), NOTORIETY_TIERS)
+
+
+def team_street_cred_label(score: int) -> str:
+    return _tier(clamp_street_cred(score), TEAM_STREET_CRED_TIERS)
 
 
 def pa_label(pa: int) -> str:

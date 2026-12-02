@@ -23,7 +23,8 @@ from app.services.campaign import current_tick
 from app.services.consequence_engine import suggest
 from app.services.heat_calculator import (
     compute_ripple, heat_label, standing_label,
-    current_heat, current_pa, pc_rep_label, team_rep_label, pa_label,
+    current_heat, current_pa, pa_label, street_cred_label, notoriety_label, team_street_cred_label,
+    clamp_street_cred, clamp_notoriety,
 )
 from app.auth.dependencies import get_admin_token, get_any_token, require_admin_view
 from app.services.karma import apply_karma_award
@@ -138,13 +139,15 @@ async def party_stats(
     privileged = bool(auth.get("is_admin")) and not auth.get("view_as_player")
     tick = await current_tick(db)
 
+    # Unfinished builder drafts aren't on the team yet; they'd drag the averages toward 0.
     all_pcs_result = await db.execute(
-        select(Character).where(Character.is_pc == True)  # noqa: E712
+        select(Character).where(Character.is_pc == True, Character.is_draft == False)  # noqa: E712
     )
     all_pcs = all_pcs_result.scalars().all()
     pc_ids = [c.id for c in all_pcs]
 
     rep_scores = []
+    notoriety_scores = []
     pa_scores = []
     heat_values = []
     char_rep_map: dict[int, dict] = {}
@@ -157,20 +160,24 @@ async def party_stats(
 
         for pc in all_pcs:
             r = rep_by_char.get(pc.id)
-            sc = (r.street_cred if r else 0) or 0
-            not_ = (r.notoriety if r else 0) or 0
+            sc = clamp_street_cred((r.street_cred if r else 0) or 0)
+            not_ = clamp_notoriety((r.notoriety if r else 0) or 0)
             pa_eff = current_pa(r.public_awareness, r.pa_stamped_tick, tick, pc.is_active) if r else 0
             heat_eff = current_heat(r.heat, r.heat_stamped_tick, tick, pc.is_active) if r else 0
-            net_rep = max(0, min(40, 20 + sc - not_))
 
             if pc.is_active:
-                rep_scores.append(net_rep)
+                rep_scores.append(sc)
+                notoriety_scores.append(not_)
                 pa_scores.append(pa_eff)
                 heat_values.append(heat_eff)
 
+            # Street cred (-20..+20, professional reputation) and notoriety (0..20, infamy) are
+            # separate scales with their own labels.
             char_rep_map[pc.id] = {
-                "net_rep": net_rep,
-                "net_rep_tier": pc_rep_label(net_rep),
+                "street_cred": sc,
+                "street_cred_tier": street_cred_label(sc),
+                "notoriety": not_,
+                "notoriety_tier": notoriety_label(not_),
                 "pa": pa_eff,
                 "pa_tier": pa_label(pa_eff),
                 "heat": heat_eff,
@@ -212,14 +219,17 @@ async def party_stats(
         )
 
     party_heat = max(heat_values) if heat_values else 0
-    team_score = round(sum(rep_scores) / len(rep_scores)) if rep_scores else 20
+    team_score = round(sum(rep_scores) / len(rep_scores)) if rep_scores else 0  # average street cred
+    team_notoriety = round(sum(notoriety_scores) / len(notoriety_scores)) if notoriety_scores else 0
     avg_pa = round(sum(pa_scores) / len(pa_scores)) if pa_scores else 0
 
     return {
         "heat": party_heat,
         "heat_label": heat_label(party_heat),
         "team_rep_score": team_score,
-        "team_rep_tier": team_rep_label(team_score),
+        "team_rep_tier": team_street_cred_label(team_score),
+        "team_notoriety_score": team_notoriety,
+        "team_notoriety_tier": notoriety_label(team_notoriety),
         "avg_pa": avg_pa,
         "pa_tier": pa_label(avg_pa),
         "char_rep": char_rep_map,
@@ -463,7 +473,9 @@ async def apply_world_changes(
         try:
             if ch.type in ("street_cred", "notoriety"):
                 rep = await _reputation_for(db, ch.character_id)
-                setattr(rep, ch.type, max(0, (getattr(rep, ch.type) or 0) + ch.delta))
+                # Street cred runs -20..+20 (a botched job can sink below 0); notoriety 0..20.
+                clamp = clamp_street_cred if ch.type == "street_cred" else clamp_notoriety
+                setattr(rep, ch.type, clamp((getattr(rep, ch.type) or 0) + ch.delta))
                 applied.append({"desc": f"{ch.character_name or ch.character_id}: {ch.type} {ch.delta:+}", "reason": ch.reason})
 
             # Heat and PA build on their decayed value, then restart decay from now.

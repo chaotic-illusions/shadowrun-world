@@ -2052,9 +2052,11 @@ function buildSecValOpts(selVal) {
 
 // -- Reputation helpers --------------------------------------------------------
 
-function repColorStyle(net_rep) {
-  const delta = net_rep - 20;
-  if (delta === 0) return '';
+// Colour for a signed reputation value: street cred (-20..+20) greens as it rises and reds as it
+// falls; pass -notoriety to colour an infamy label red by how bad it is.
+function repColorStyle(score) {
+  const delta = score;
+  if (!delta) return '';
   if (delta > 0) {
     const pct = Math.min(1, delta / 20);
     const g = Math.round(160 + 95 * pct);

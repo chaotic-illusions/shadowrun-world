@@ -168,3 +168,31 @@ def test_promoting_a_draft_gives_it_a_row(tmp_path):
             assert await _rep(sessions, pc_id) is not None
 
     asyncio.run(scenario())
+
+
+def test_street_cred_can_sink_below_zero_and_both_scales_clamp(tmp_path):
+    """A botched job takes a Nobody below 0; street cred stops at -20/+20, notoriety at 0/20."""
+    async def scenario():
+        async with _database(tmp_path / "clamp.db") as sessions:
+            async with sessions() as db:
+                pc = Character(name="Johnny", is_pc=True)
+                db.add(pc)
+                await db.commit()
+                pc_id = pc.id
+            async with sessions() as db:
+                await apply_world_changes(ApplyChangesRequest(changes=[
+                    {"type": "street_cred", "character_id": pc_id, "delta": -1},
+                ]), db, "gm")
+            async with sessions() as db:
+                rep = (await db.execute(select(Reputation).where(Reputation.character_id == pc_id))).scalars().one()
+                assert (rep.street_cred, rep.notoriety) == (-1, 0)
+            async with sessions() as db:
+                await apply_world_changes(ApplyChangesRequest(changes=[
+                    {"type": "street_cred", "character_id": pc_id, "delta": -40},
+                    {"type": "notoriety", "character_id": pc_id, "delta": 40},
+                ]), db, "gm")
+            async with sessions() as db:
+                rep = (await db.execute(select(Reputation).where(Reputation.character_id == pc_id))).scalars().one()
+                assert (rep.street_cred, rep.notoriety) == (-20, 20)
+
+    asyncio.run(scenario())

@@ -2,7 +2,7 @@
 import math
 import pytest
 from app.services.heat_calculator import (
-    heat_label, standing_label, pc_rep_label, team_rep_label, pa_label,
+    heat_label, standing_label, street_cred_label, notoriety_label, team_street_cred_label, pa_label,
     compute_heat, compute_ripple,
     decay_heat, decay_pa, current_heat, current_pa,
     LYING_LOW_DECAY_ACCEL,
@@ -42,17 +42,30 @@ class TestStandingLabel:
 
 
 class TestRepLabels:
-    def test_nobody_baseline(self):
-        assert pc_rep_label(20) == "Nobody"
+    def test_street_cred_runs_both_ways_from_nobody(self):
+        assert street_cred_label(0) == "Nobody"
+        assert [street_cred_label(v) for v in (1, 4, 7, 11, 14, 17, 20)] == [
+            "Tested", "Proven", "Seasoned", "Dependable", "Professional", "Trusted", "Legend"]
+        assert [street_cred_label(v) for v in (-1, -4, -7, -11, -14, -17, -20)] == [
+            "Shaky", "Sloppy", "Careless", "Unreliable", "Liability", "Caustic", "Blacklisted"]
 
-    def test_legend(self):
-        assert pc_rep_label(40) == "Legend"
+    def test_every_value_has_a_label_and_out_of_range_clamps(self):
+        for v in range(-20, 21):
+            assert street_cred_label(v) and team_street_cred_label(v)
+        for v in range(0, 21):
+            assert notoriety_label(v)
+        assert street_cred_label(-35) == "Blacklisted" and street_cred_label(35) == "Legend"
+        assert notoriety_label(50) == "Infamous"
 
-    def test_infamous(self):
-        assert pc_rep_label(0) == "Infamous"
+    def test_notoriety_is_its_own_scale(self):
+        assert notoriety_label(0) == "None"
+        assert [notoriety_label(v) for v in (1, 5, 9, 13, 16, 19, 20)] == [
+            "Questionable", "Shady", "Dirty", "Dangerous", "Feared", "Pariah", "Infamous"]
 
-    def test_team_unknown(self):
-        assert team_rep_label(20) == "Unknown"
+    def test_team_labels(self):
+        assert team_street_cred_label(0) == "Unknown"
+        assert team_street_cred_label(2) == "Amateur"
+        assert team_street_cred_label(-2) == "Shaky"
 
     def test_pa_shadow(self):
         assert pa_label(0) == "Shadow"

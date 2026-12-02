@@ -4,8 +4,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class ReputationBase(BaseModel):
-    street_cred: int = Field(default=0, ge=0)
-    notoriety: int = Field(default=0, ge=0)
+    # Street cred -20..+20 (professional reputation); notoriety 0..20 (infamy). Separate scales.
+    street_cred: int = Field(default=0, ge=-20, le=20)
+    notoriety: int = Field(default=0, ge=0, le=20)
     public_awareness: int = Field(default=0, ge=0)
     heat: int = Field(default=0, ge=0, le=10)
     pa_updated_at: Optional[date] = None
@@ -24,8 +25,8 @@ class ReputationCreate(ReputationBase):
 class ReputationUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    street_cred: Optional[int] = Field(default=None, ge=0)
-    notoriety: Optional[int] = Field(default=None, ge=0)
+    street_cred: Optional[int] = Field(default=None, ge=-20, le=20)
+    notoriety: Optional[int] = Field(default=None, ge=0, le=20)
     public_awareness: Optional[int] = Field(default=None, ge=0)
     heat: Optional[int] = Field(default=None, ge=0, le=10)
     pa_updated_at: Optional[date] = None

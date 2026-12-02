@@ -756,7 +756,7 @@ function buildLocCard(loc, orgMap) {
     </div>`;
 }
 
-let charRepStore = {};  // char_id -> {net_rep, net_rep_tier, pa, pa_tier}
+let charRepStore = {};  // char_id -> {street_cred, street_cred_tier, notoriety, notoriety_tier, pa, pa_tier, ...}
 const expandedNpcs = {};
 function toggleNpcDesc(id) {
   expandedNpcs[id] = !expandedNpcs[id];
@@ -813,7 +813,11 @@ function buildCharCard(char, orgMap = {}) {
   const raceProf  = [race, display].filter(Boolean).join(' | ');
   const rep = char.is_pc ? charRepStore[char.id] : null;
   const repStr = rep
-    ? `<span style="${repColorStyle(rep.net_rep)}">${rep.net_rep_tier}</span>`
+    ? `<span style="${repColorStyle(rep.street_cred)}">${esc(rep.street_cred_tier)}</span>`
+    : null;
+  // Notoriety is its own scale (infamy), shown beside street rep.
+  const notStr = rep
+    ? `<span style="${repColorStyle(-(rep.notoriety || 0))}">${esc(rep.notoriety_tier || 'None')}</span>`
     : null;
   const paStr = rep ? rep.pa_tier : null;
   const heatVal = rep ? (rep.heat || 0) : 0;
@@ -864,6 +868,7 @@ function buildCharCard(char, orgMap = {}) {
                ${longDesc ? `<div><button class="oc-expand-btn" id="npc-xbtn-${char.id}" onclick="event.stopPropagation();toggleNpcDesc(${char.id})">[ expand ]</button></div>` : ''}`
           : ''}
         ${repStr ? `<div class="ch-finance ws-ch-stat" style="margin-top:4px"><span style="color:var(--steel-blue)">STREET REP: </span>${repStr}</div>` : ''}
+        ${notStr ? `<div class="ch-finance ws-ch-stat"><span style="color:var(--steel-blue)">NOTORIETY: </span>${notStr}</div>` : ''}
         ${paStr  ? `<div class="ch-finance ws-ch-stat" style="color:var(--steel-blue)" data-tip="${PA_TIPS[paStr] || ''}">PUBLIC AWARENESS: ${paStr}</div>` : ''}
         ${heatStr && isAdminMode()
           ? `<div class="ch-finance ws-ch-stat"><span style="color:var(--steel-blue)">HEAT: </span>${heatStr} <span style="color:var(--text-dim);font-size:.58rem">(${heatVal})</span></div>`
@@ -2232,6 +2237,7 @@ async function loadAll() {
       charRepStore = stats.char_rep || {};
       const heatEl = document.getElementById('sb-heat');
       const repEl  = document.getElementById('sb-rep');
+      const notEl  = document.getElementById('sb-notoriety');
       if (heatEl) {
         const heatText = isAdminMode()
           ? `${stats.heat_label || 'Neutral'} (${stats.heat ?? 0})`
@@ -2243,8 +2249,14 @@ async function loadAll() {
       if (repEl) {
         const repText = stats.team_rep_tier || 'Unknown';
         if (repEl.textContent !== repText) repEl.textContent = repText;
-        const repCss = repColorStyle(stats.team_rep_score != null ? stats.team_rep_score : 20);
+        const repCss = repColorStyle(stats.team_rep_score || 0);
         if (repEl.style.cssText !== repCss) repEl.style.cssText = repCss;
+      }
+      if (notEl) {
+        const notText = stats.team_notoriety_tier || 'None';
+        if (notEl.textContent !== notText) notEl.textContent = notText;
+        const notCss = repColorStyle(-(stats.team_notoriety_score || 0));
+        if (notEl.style.cssText !== notCss) notEl.style.cssText = notCss;
       }
     }
 

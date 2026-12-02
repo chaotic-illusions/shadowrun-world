@@ -37,11 +37,12 @@ parser's behavior; the server reloads it on restart.
 
 ### Reputation (per runner)
 
-- **Street cred** measures professionalism and skill as the shadows see it.
-- **Notoriety** measures infamy: the things that make other runners and Johnsons wary.
-- Net reputation is `20 + street cred - notoriety` (clamped 0-40). 20 is "Nobody"; higher reads
-  Tested, Proven, Seasoned, Dependable, Professional, Trusted, Legend; lower reads Questionable,
-  Shady, Dirty, Dangerous, Feared, Pariah, Infamous.
+- **Street cred** (-20 to +20) measures professionalism and skill as the shadows see it. 0 is
+  "Nobody". Going up: Tested, Proven, Seasoned, Dependable, Professional, Trusted, Legend. Going
+  down, for runners known to botch jobs: Shaky, Sloppy, Careless, Unreliable, Liability, Caustic,
+  Blacklisted.
+- **Notoriety** (0 to 20) measures infamy: the things that make other runners and Johnsons wary.
+  It is a separate scale: Questionable, Shady, Dirty, Dangerous, Feared, Pariah, Infamous.
 - **Public awareness** measures how much ordinary people and the media know the runner:
   0 Shadow, 1-3 Seen, 4-7 Recognized, 8-12 In the Spotlight, 13+ Burned. It fades over time
   (half-life 7 days at Seen, up to 30 days at Burned).
@@ -155,8 +156,8 @@ One entry per change, for runners in `participants` only. Each entry has `type`,
 **`street_cred`** is for every professional reputation change, good or bad.
 - Clean success against a hard target: +2 to +3. Routine success: +1.
 - Partial or sloppy success: 0 to +1 (0 means leave it out).
-- Failure that the shadows will hear about: -1 to -2. Use negative street cred for failures, not
-  notoriety.
+- Failure that the shadows will hear about: -1 to -2, even for a runner already at 0 (street cred
+  goes below 0). Use negative street cred for failures, not notoriety.
 
 **`notoriety`** is only for infamy, independent of whether the run succeeded.
 - Killing civilians, or a massacre: +2 to +3.
