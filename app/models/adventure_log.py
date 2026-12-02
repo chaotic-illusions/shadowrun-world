@@ -45,6 +45,10 @@ class AdventureLog(Base):
     changes_applied: Mapped[list] = mapped_column(JSON, default=list)
     changes_excluded: Mapped[list] = mapped_column(JSON, default=list)
 
+    # Karma each runner was awarded for this run, {"<character_id>": karma}. Set through
+    # PUT /runs/{id}/karma, which applies the difference to the character sheets.
+    karma_awards: Mapped[dict] = mapped_column(JSON, default=dict)
+
     gm_notes: Mapped[str | None] = mapped_column(Text, default=None)
     created_at: Mapped[datetime] = mapped_column(default=lambda: datetime.now(UTC))
     updated_at: Mapped[datetime] = mapped_column(

@@ -3,7 +3,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth.dependencies import get_admin_token, get_any_token
+from app.auth.dependencies import get_any_token, require_admin_view
 from app.dependencies import apply_update, get_db, get_or_404
 from app.models.news import NewsItem, NewsOutlet
 from app.schemas.news import (
@@ -18,13 +18,8 @@ def _gm_view(auth: dict) -> bool:
     return bool(auth.get("is_admin")) and not auth.get("view_as_player")
 
 
-async def require_gm_editor(
-    _: str = Depends(get_admin_token),
-    auth: dict = Depends(get_any_token),
-) -> None:
-    """Writes need a valid admin token AND admin view: a GM previewing as a runner is a runner here."""
-    if not _gm_view(auth):
-        raise HTTPException(status_code=403, detail="Switch to admin view to edit headlines")
+# Writes need a valid admin token AND admin view: a GM previewing as a runner is a runner here.
+require_gm_editor = require_admin_view
 
 
 async def _outlet_name(db: AsyncSession, name: str) -> str:

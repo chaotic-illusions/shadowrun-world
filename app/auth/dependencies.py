@@ -48,3 +48,13 @@ async def get_any_token(
         record_failure(request, "admin")
     record_failure(request, "user")
     raise HTTPException(status_code=401, detail="Valid token required")
+
+
+async def require_admin_view(
+    _: str = Depends(get_admin_token),
+    auth: dict = Depends(get_any_token),
+) -> None:
+    """A valid admin token AND admin view. A GM previewing as a runner (X-Runner-View) is treated
+    as a runner, so the preview can't edit anything a runner couldn't."""
+    if auth.get("view_as_player"):
+        raise HTTPException(status_code=403, detail="Switch to admin view to make this change")

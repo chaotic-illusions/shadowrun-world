@@ -17,7 +17,7 @@ from app.models.location import Location
 from app.models.organization import Organization
 from app.models.reputation import Reputation, OrgStanding
 from app.schemas.adventure_log import (
-    AdventureLogCreate, AdventureLogUpdate, AdventureLogRead, AdventureLogSummary,
+    AdventureLogCreate, AdventureLogUpdate, AdventureLogRead, AdventureLogSummary, RunKarmaAwards,
 )
 from app.services.campaign import current_tick
 from app.services.consequence_engine import suggest
@@ -25,7 +25,8 @@ from app.services.heat_calculator import (
     compute_ripple, heat_label, standing_label,
     current_heat, current_pa, pc_rep_label, team_rep_label, pa_label,
 )
-from app.auth.dependencies import get_admin_token, get_any_token
+from app.auth.dependencies import get_admin_token, get_any_token, require_admin_view
+from app.services.karma import apply_karma_award
 
 
 # -- Narrative parsing schemas ---------------------------------
@@ -597,5 +598,36 @@ async def refresh_consequences(
     """Regenerate consequence suggestions for an existing log."""
     log = await _get_or_404(db, log_id)
     log.consequences_suggested = suggest(log.outcome_tags or [])
+    await db.commit()
+    return await _get_or_404(db, log.id)
+
+
+@router.put("/{log_id}/karma", response_model=AdventureLogRead)
+async def set_run_karma(
+    log_id: int,
+    body: RunKarmaAwards,
+    db: AsyncSession = Depends(get_db),
+    _: None = Depends(require_admin_view),
+):
+    """Record the Karma each runner earned on this run and put it on their sheets.
+
+    The body replaces the run's awards. Each runner's sheet moves by the difference from what this
+    run already gave them (same Good Karma / Karma Pool split as the Dossier's Add Karma), so
+    sending it twice awards nothing more and a corrected number only moves the change. A runner
+    left out keeps their earlier award. All or nothing: one runner who can't take a correction
+    (Karma already spent) leaves every sheet and the run unchanged.
+    """
+    log = await _get_or_404(db, log_id)
+    runners = {c.id: c for c in log.participants if c.is_pc}
+    strangers = sorted(set(body.awards) - set(runners))
+    if strangers:
+        raise HTTPException(status_code=422, detail=f"Not a runner on this run: {strangers}")
+
+    recorded = {int(k): v for k, v in (log.karma_awards or {}).items()}
+    for char_id, karma in body.awards.items():
+        await apply_karma_award(db, runners[char_id], karma - recorded.get(char_id, 0))
+        recorded[char_id] = karma
+    # JSON column: reassign a new dict rather than mutating the loaded one.
+    log.karma_awards = {str(k): v for k, v in sorted(recorded.items()) if v}
     await db.commit()
     return await _get_or_404(db, log.id)

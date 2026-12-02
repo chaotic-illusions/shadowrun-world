@@ -30,6 +30,7 @@ from app.auth.core import hash_token
 from app.auth.dependencies import get_admin_token, get_any_token
 from app.models.campaign import CampaignState
 from app.services.campaign import get_campaign_state
+from app.services.karma import apply_karma_award
 
 router = APIRouter()
 
@@ -1124,24 +1125,7 @@ async def award_karma(
     attributes or spells is a plain good_karma PATCH and never touches the total. Owner-or-admin."""
     char = await _load_character(db, character_id)
     _assert_character_access(char, ctx)
-    earned = char.karma_earned or 0
-    total = earned + body.karma
-    pool_change = total // 10 - earned // 10
-    good_change = body.karma - pool_change
-    if total < 0 or (char.good_karma or 0) + good_change < 0:
-        raise HTTPException(status_code=422, detail="Only unspent awarded Karma can be taken back")
-    # Guarded on the total this split was computed from, so two awards at once can't both count it.
-    result = await db.execute(
-        sql_update(Character).where(Character.id == char.id, Character.karma_earned == earned).values(
-            karma_earned=total,
-            # A Pool point already donated can't be taken back; the Pool stops at 0.
-            karma_pool=func.max(Character.karma_pool + pool_change, 0),
-            good_karma=Character.good_karma + good_change,
-            version=Character.version + 1,  # keep the optimistic lock honest for concurrent PATCHes
-        )
-    )
-    if result.rowcount != 1:
-        raise HTTPException(status_code=409, detail="Karma changed at the same time -- reload and try again")
+    await apply_karma_award(db, char, body.karma)  # app/services/karma.py; also used by run awards
     await db.commit()
     await db.refresh(char)
     return _serialize_character(char, ctx)

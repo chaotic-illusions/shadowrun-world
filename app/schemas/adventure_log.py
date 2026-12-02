@@ -1,4 +1,4 @@
-from typing import Any, Literal, Optional
+from typing import Annotated, Any, Literal, Optional
 from datetime import date, datetime
 from pydantic import BaseModel, ConfigDict, Field
 from app.schemas.character import CharacterSummary
@@ -62,12 +62,21 @@ class AdventureLogUpdate(BaseModel):
 class AdventureLogRead(AdventureLogBase):
     id: int
     consequences_suggested: list[dict[str, Any]]
+    karma_awards: dict[str, int] = {}
     participants: list[CharacterSummary]
     locations_involved: list[LocationSummary]
     orgs_involved: list[OrganizationSummary]
     created_at: datetime
     updated_at: datetime
     model_config = ConfigDict(from_attributes=True)
+
+
+class RunKarmaAwards(BaseModel):
+    """The Karma each runner earned on a run, keyed by character id. Replaces the run's previous
+    awards: the difference is applied to each sheet, so a corrected number only moves the change."""
+    model_config = ConfigDict(extra="forbid")
+
+    awards: dict[int, Annotated[int, Field(ge=0, le=100)]] = Field(max_length=50)
 
 
 class AdventureLogSummary(BaseModel):

@@ -475,6 +475,14 @@ async def _ensure_campaign_adept_attrs_backfilled_column():
         print("[startup] Added campaign_state.adept_attrs_backfilled column")
 
 
+async def _ensure_adventure_log_karma_awards_column():
+    """Startup safety migration for adventure_logs.karma_awards on SQLite. Must exist before any
+    select(AdventureLog) emits every mapped column. Idempotent.
+    """
+    if await _ensure_sqlite_column("adventure_logs", "karma_awards", "JSON NOT NULL DEFAULT '{}'"):
+        print("[startup] Added adventure_logs.karma_awards column")
+
+
 async def _ensure_campaign_team_karma_column():
     """Startup safety migration for campaign_state.team_karma on SQLite. Must exist before
     get_campaign_state() emits every mapped column. Idempotent.
@@ -655,6 +663,7 @@ async def lifespan(app: FastAPI):
         await _ensure_matrix_host_trap_doors_json_column()
         await _ensure_matrix_host_trap_dest_column()
         await _migrate_plaintext_owner_tokens()
+        await _ensure_adventure_log_karma_awards_column()
         await _ensure_adventure_run_number_schema()
         await _ensure_campaign_state_enabled_books_column()
         await _ensure_campaign_pc_affiliation_backfilled_column()

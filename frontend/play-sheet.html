@@ -376,8 +376,9 @@
               </div>
             </div>
             <div class="karma-stack">
-              <div class="ps-field"><span class="field-label">Good Karma</span><input type="number" id="goodKarmaInput" min="0" max="2500"
-                title="Raise to award Karma (1 point in 10 goes to the Karma Pool, SR2 p.190); lower to take an award back. Spend Karma through Manage Skills/Attributes."></div>
+              <div class="ps-field"><span class="field-label">Good Karma</span><div class="ps-ro karma-pool-val" id="goodKarmaDisplay"
+                title="Spend Karma through Manage Skills/Attributes. Add Karma records an award.">0</div></div>
+              <button type="button" class="btn btn-green btn-sm" id="addKarmaBtn">Add Karma</button>
               <div class="ps-field"><span class="field-label">Karma Pool</span><div class="ps-ro karma-pool-val" id="karmaPoolDisplay">0</div></div>
               <button type="button" class="btn btn-amber btn-sm" id="donateKarmaBtn">Donate Karma</button>
             </div>
@@ -886,11 +887,9 @@ function renderIdentity(){
   $('#idLifestyle').textContent = CHAR.lifestyle_name || '—';
   $('#idUpkeep').textContent = CHAR.lifestyle_monthly_cost ? money(CHAR.lifestyle_monthly_cost) + '/mo'
     : (CHAR.lifestyle_permanent ? 'Paid outright' : 'No upkeep');
-  // An award still settling (see flushKarmaAward) keeps what the player has typed.
-  if (!gkTimer && !gkInFlight) $('#goodKarmaInput').value = CHAR.good_karma || 0;
   renderKarmaPool();
 }
-// Karma Pool is read-only: it grows from Karma awards (Good Karma field) and shrinks by donations.
+// Karma Pool is read-only: it grows from Karma awards (Add Karma) and shrinks by donations.
 // A GM can click it to set the value directly, to undo a mistake.
 function renderKarmaPool(){
   const el = $('#karmaPoolDisplay');
@@ -899,6 +898,8 @@ function renderKarmaPool(){
     el.classList.toggle('is-editable', isAdminMode());
     if (isAdminMode()) { el.tabIndex = 0; el.setAttribute('role', 'button'); el.title = 'Click to set (GM)'; }
   }
+  renderGoodKarma();
+  $('#addKarmaBtn').hidden = !CAN_EDIT;
   const btn = $('#donateKarmaBtn');
   btn.hidden = !CAN_EDIT;
   btn.disabled = !(CHAR.karma_pool > 0);
@@ -930,51 +931,66 @@ function wireKarmaPoolEdit(){
   $('#karmaPoolDisplay').addEventListener('click', start);
   $('#karmaPoolDisplay').addEventListener('keydown', e => { if (e.key === 'Enter') start(); });
 }
-// The Good Karma field records Karma awards (SR2 p.190): raising it awards Karma, lowering it takes
-// an award back. The server counts every point earned and sends 1 in 10 to the Karma Pool, so the
-// Pool follows a take-back too. Spending (skills, attributes, spells) goes through those screens
-// and never moves the count. Stepper clicks and typing settle for GK_SETTLE_MS (or until the field
-// loses focus), then the net change is sent as one award -- +10 then -5 is a single award of 5.
-const GK_SETTLE_MS = 1500;
-const GK_MAX = 2500;
-let gkTimer = null;
-let gkInFlight = false;
-let gkSent = null;   // field value of the award in flight -- the base for changes made meanwhile
-function gkFieldValue(){
-  const v = parseInt($('#goodKarmaInput').value, 10);
-  return Number.isNaN(v) ? (CHAR.good_karma || 0) : Math.min(GK_MAX, Math.max(0, v));
+// Add Karma records an award (SR2 p.190). The server keeps the running total of Karma earned and
+// sends every 10th point to the Karma Pool, so the split is shown here but decided there. A
+// negative amount takes an earlier award back (a correction), Pool share included. Spending
+// (skills, attributes, spells) goes through those screens and never moves the total.
+const KARMA_AWARD_MAX = 2500;
+function karmaSplit(earned, karma){
+  const pool = Math.floor((earned + karma) / 10) - Math.floor(earned / 10);
+  return { good: karma - pool, pool };
 }
-function scheduleKarmaAward(){
-  clearTimeout(gkTimer);
-  gkTimer = setTimeout(flushKarmaAward, GK_SETTLE_MS);
+function renderAddKarmaPreview(){
+  const n = Math.trunc(Number($('#addKarmaPoints').value)) || 0;
+  const el = $('#addKarmaPreview');
+  if (!n) { el.textContent = 'Enter the Karma awarded.'; return; }
+  const { good, pool } = karmaSplit(CHAR.karma_earned || 0, n);
+  const signed = v => (v > 0 ? '+' : '') + v;
+  el.textContent = `${signed(good)} Good Karma, ${signed(pool)} Karma Pool`
+    + ` (Good Karma ${(CHAR.good_karma || 0) + good}, Karma Pool ${Math.max(0, (CHAR.karma_pool || 0) + pool)}).`;
 }
-async function flushKarmaAward(keepalive = false){
-  clearTimeout(gkTimer); gkTimer = null;
-  if (gkInFlight) return;   // the save in flight sends any further change when it lands
-  const input = $('#goodKarmaInput');
-  const sent = gkFieldValue();
-  input.value = sent;
-  const delta = sent - (gkSent != null ? gkSent : (CHAR.good_karma || 0));
-  if (!delta) { gkSent = null; input.value = CHAR.good_karma || 0; return; }
-  gkInFlight = true;
+function openAddKarma(){
+  openModal('addkarma', '// Add Karma');
+  $('#modalCommitBtn').textContent = 'Add';
+  $('#modalBody').innerHTML = `
+    <p>Karma awarded to ${esc(CHAR.name || 'this runner')}. Every 10th point earned goes to the Karma Pool
+      (SR2 p.190). A negative number takes back an earlier award.</p>
+    <div class="field" style="max-width:220px;"><label for="addKarmaPoints">Karma to add</label>
+      <input type="number" id="addKarmaPoints" min="-${KARMA_AWARD_MAX}" max="${KARMA_AWARD_MAX}" step="1" value="1"></div>
+    <p class="text-dim" id="addKarmaPreview"></p>`;
+  initNumSteppers($('#modalBody'));
+  $('#addKarmaPoints').addEventListener('input', renderAddKarmaPreview);
+  $('#addKarmaPoints').addEventListener('change', renderAddKarmaPreview);
+  $('#addKarmaPoints').addEventListener('keydown', e => { if (e.key === 'Enter') commitAddKarma(); });
+  renderAddKarmaPreview();
+  $('#addKarmaPoints').focus();
+  $('#addKarmaPoints').select();
+}
+async function commitAddKarma(){
+  const karma = Math.trunc(Number($('#addKarmaPoints').value));
+  if (!karma || Math.abs(karma) > KARMA_AWARD_MAX) {
+    showAlert($('#modalAlert'), `Enter a whole number from -${KARMA_AWARD_MAX} to ${KARMA_AWARD_MAX}, not 0.`, true, true);
+    return;
+  }
   const before = { good: CHAR.good_karma || 0, pool: CHAR.karma_pool || 0 };
-  let ok = false;
   try {
-    const res = await apiFetch(`/characters/${CHAR.id}/award-karma`, { method: 'POST', keepalive, body: JSON.stringify({ karma: delta }) });
+    const res = await apiFetch(`/characters/${CHAR.id}/award-karma`, { method: 'POST', body: JSON.stringify({ karma }) });
     if (!res.ok) await apiThrow(res);
     Object.assign(CHAR, await res.json());
-    ok = true;
-    const signed = n => (n > 0 ? '+' : '') + n;
-    const good = (CHAR.good_karma || 0) - before.good, pool = (CHAR.karma_pool || 0) - before.pool;
-    showAlert($('#alert'), `${delta > 0 ? 'Awarded' : 'Took back'} ${Math.abs(delta)} Karma: ${signed(good)} Good Karma, ${signed(pool)} Karma Pool.`, false, true);
   } catch (e) {
-    showAlert($('#alert'), e.message, true);
+    showAlert($('#modalAlert'), e.message, true, true);
+    return;
   }
-  gkInFlight = false;
-  if (ok && gkFieldValue() !== sent) { gkSent = sent; scheduleKarmaAward(); return; }
-  gkSent = null;
-  input.value = CHAR.good_karma || 0;
+  renderGoodKarma();
   renderKarmaPool();
+  closeModal();
+  const signed = n => (n > 0 ? '+' : '') + n;
+  const good = (CHAR.good_karma || 0) - before.good, pool = (CHAR.karma_pool || 0) - before.pool;
+  showAlert($('#alert'), `${karma > 0 ? 'Awarded' : 'Took back'} ${Math.abs(karma)} Karma: ${signed(good)} Good Karma, ${signed(pool)} Karma Pool.`, false, true);
+}
+function renderGoodKarma(){
+  const el = $('#goodKarmaDisplay');
+  if (el) el.textContent = CHAR.good_karma || 0;
 }
 function openDonateKarma(){
   const pool = CHAR.karma_pool || 0;
@@ -3275,6 +3291,7 @@ function renderManageMagic(){
 // ---- shared commit/cancel ----
 async function commitModal(){
   if (currentModalMode === 'donate') return commitDonation();
+  if (currentModalMode === 'addkarma') return commitAddKarma();
   if (currentModalMode === 'identity'){
     const archPick = $('#mgArchetype').value;
     await patchChar({
@@ -3364,11 +3381,7 @@ function wireStatic(){
 
   $$('#dmgHealToggle .seg-btn').forEach(b => b.onclick = () => setDmgMode(b.dataset.mode));
 
-  $('#goodKarmaInput').addEventListener('change', scheduleKarmaAward);
-  $('#goodKarmaInput').addEventListener('blur', () => { if (gkTimer) flushKarmaAward(); });
-  // Leaving the page mid-settle still sends the award (keepalive lets the request outlive the page).
-  window.addEventListener('pagehide', () => { if (gkTimer) flushKarmaAward(true); });
-  if (!CAN_EDIT) $('#goodKarmaInput').disabled = true;
+  $('#addKarmaBtn').onclick = openAddKarma;
   $('#donateKarmaBtn').onclick = openDonateKarma;
   wireKarmaPoolEdit();
 
