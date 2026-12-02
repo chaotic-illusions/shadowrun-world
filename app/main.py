@@ -10,14 +10,16 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from sqlalchemy import select, func, update as sql_update
+from sqlalchemy import inspect, select, func, update as sql_update
 from sqlalchemy.orm.exc import StaleDataError
 from app.db.base import Base
 from app.db.session import engine, async_session
 from app.auth.core import hash_token
 from app.data.catalog import OFFICIAL_BOOKS
+from app.data.news_outlets import DEFAULT_NEWS_OUTLETS
 from app.models.character import Character
 from app.models.organization import Organization
+from app.models.news import NewsItem, NewsOutlet
 import app.models  # noqa: F401 -- registers all ORM models with Base.metadata
 
 from app.routers import (
@@ -575,6 +577,30 @@ def _alembic_head() -> str:
     return ScriptDirectory.from_config(cfg).get_current_head()
 
 
+async def _seed_news_outlets():
+    """Fill a news_outlets table that startup has just created: the starter outlets, plus any
+    outlet a headline already credits (headlines may predate the outlet list).
+
+    Runs only on the boot that creates the table, so outlets the GM deletes stay deleted.
+    """
+    async with async_session() as db:
+        if await db.scalar(select(func.count()).select_from(NewsOutlet)):
+            return
+        in_use = [o for o in (await db.execute(select(NewsItem.outlet).distinct())).scalars() if o]
+        names: dict[str, str] = {}  # casefold -> first spelling seen; names are unique ignoring case
+        for name in [*DEFAULT_NEWS_OUTLETS, *in_use]:
+            names.setdefault(name.casefold(), name)
+        db.add_all([NewsOutlet(name=name) for name in names.values()])
+        # Credit each headline with the exact listed spelling, so renames and in-use checks match it.
+        for name in in_use:
+            if names[name.casefold()] != name:
+                await db.execute(
+                    sql_update(NewsItem).where(NewsItem.outlet == name).values(outlet=names[name.casefold()])
+                )
+        await db.commit()
+    print(f"[startup] Added {len(names)} news outlets")
+
+
 async def _stamp_unversioned_db():
     """A DB built by create_all + the guards above has no alembic_version row, so a later
     ``alembic upgrade head`` would replay the baseline and fail on "table already exists". Record
@@ -601,6 +627,7 @@ async def lifespan(app: FastAPI):
     try:
         os.makedirs("data", exist_ok=True)
         async with engine.begin() as conn:
+            had_news_outlets = await conn.run_sync(lambda c: inspect(c).has_table("news_outlets"))
             await conn.run_sync(Base.metadata.create_all)
         # Column guards MUST run before any full-ORM query below: a select(Character) emits every
         # mapped column, so a new column that a guard adds would otherwise raise "no such column"
@@ -637,6 +664,8 @@ async def lifespan(app: FastAPI):
         await _backfill_pc_affiliation_once()
         await _backfill_adept_attrs_once()
         await _strip_division_headquarters()
+        if not had_news_outlets:
+            await _seed_news_outlets()
         await _stamp_unversioned_db()
         yield
     finally:

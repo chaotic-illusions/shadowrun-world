@@ -8,8 +8,11 @@ from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.db.base import Base
-from app.routers.news import create_news, delete_news, list_news, update_news
-from app.schemas.news import MAX_NEWS_ITEMS, NewsItemCreate, NewsItemUpdate
+from app.models.news import NewsOutlet
+from app.routers.news import (
+    create_news, create_outlet, delete_news, delete_outlet, list_news, list_outlets, rename_outlet, update_news,
+)
+from app.schemas.news import MAX_NEWS_ITEMS, MAX_NEWS_OUTLETS, NewsItemCreate, NewsItemUpdate, NewsOutletWrite
 
 RUNNER = {"is_admin": False, "is_user": True, "user_token": "runner-token", "view_as_player": False}
 GM = {"is_admin": True, "is_user": True, "user_token": "admin-token", "view_as_player": False}
@@ -28,7 +31,14 @@ async def _database(path):
         await engine.dispose()
 
 
+async def _outlets(sessions, *names):
+    async with sessions() as db:
+        db.add_all([NewsOutlet(name=n) for n in names])
+        await db.commit()
+
+
 async def _seed(sessions):
+    await _outlets(sessions, "KSAF", "KOMA", "NewsNet")
     async with sessions() as db:
         await create_news(NewsItemCreate(outlet="KOMA", headline="Second", sort_order=20), db, "gm")
         await create_news(NewsItemCreate(outlet="KSAF", headline="First", sort_order=10), db, "gm")
@@ -92,6 +102,7 @@ def test_schema_forbids_unknown_fields_and_blank_headlines():
 def test_ticker_caps_at_max_headlines(tmp_path):
     async def scenario():
         async with _database(tmp_path / "news.db") as sessions:
+            await _outlets(sessions, "KSAF")
             async with sessions() as db:
                 for i in range(MAX_NEWS_ITEMS):
                     await create_news(NewsItemCreate(outlet="KSAF", headline=f"h{i}"), db, None)
@@ -136,6 +147,7 @@ def test_only_an_admin_in_admin_view_can_edit_over_http(tmp_path):
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
         async with sessions() as db:
+            db.add(NewsOutlet(name="KSAF"))
             db.add_all([UserToken(token_hash=hash_token("gm-secret"), label="GM", is_admin=True),
                         UserToken(token_hash=hash_token("runner-secret"), label="Runner", is_admin=False)])
             await db.commit()
@@ -160,10 +172,14 @@ def test_only_an_admin_in_admin_view_can_edit_over_http(tmp_path):
             assert created.status_code == 201
             item = created.json()["id"]
             for headers in (runner, gm_as_runner, {"X-Admin-Token": "wrong"}, {}):
-                assert client.post("/news/", headers=headers, json=body).status_code in (401, 403)
-                assert client.patch(f"/news/{item}", headers=headers, json={"headline": "x"}).status_code in (401, 403)
-                assert client.delete(f"/news/{item}", headers=headers).status_code in (401, 403)
-                _attempts.clear()  # failed guesses would otherwise slow the next request
+                for method, path, payload in (("POST", "/news/", body),
+                                              ("PATCH", f"/news/{item}", {"headline": "x"}),
+                                              ("DELETE", f"/news/{item}", None),
+                                              ("GET", "/news/outlets", None),
+                                              ("POST", "/news/outlets", {"name": "Z"})):
+                    status = client.request(method, path, headers=headers, json=payload).status_code
+                    assert status in (401, 403), (method, path, headers, status)
+                    _attempts.clear()  # failed guesses would otherwise trip the backoff (429)
             assert client.patch(f"/news/{item}", headers=gm, json={"is_published": False}).status_code == 200
             assert client.get("/news/", headers=runner).json() == []
             assert client.get("/news/", headers=gm_as_runner).json() == []
@@ -172,3 +188,123 @@ def test_only_an_admin_in_admin_view_can_edit_over_http(tmp_path):
     finally:
         _attempts.clear()
         asyncio.run(engine.dispose())
+
+
+# -- Outlets ----------------------------------------------------------------------------------
+
+def test_headlines_must_name_a_listed_outlet_in_its_stored_spelling(tmp_path):
+    async def scenario():
+        async with _database(tmp_path / "news.db") as sessions:
+            await _outlets(sessions, "KSAF")
+            async with sessions() as db:
+                with pytest.raises(HTTPException) as exc:
+                    await create_news(NewsItemCreate(outlet="Nobody News", headline="x"), db, None)
+                assert exc.value.status_code == 422
+                item = await create_news(NewsItemCreate(outlet="ksaf", headline="x"), db, None)
+                assert item.outlet == "KSAF"
+                with pytest.raises(HTTPException):
+                    await update_news(item.id, NewsItemUpdate(outlet="Nobody News"), db, None)
+
+    asyncio.run(scenario())
+
+
+def test_outlet_rename_follows_headlines_and_delete_clears_them(tmp_path):
+    async def scenario():
+        async with _database(tmp_path / "news.db") as sessions:
+            await _seed(sessions)  # KSAF, KOMA, NewsNet; KSAF and KOMA credited, NewsNet on the draft
+            async with sessions() as db:
+                outlets = {o.name: o for o in await list_outlets(db, None)}
+                assert outlets["KSAF"].headline_count == 1
+                renamed = await rename_outlet(outlets["KSAF"].id, NewsOutletWrite(name=" KSAF-TV "), db, None)
+                assert renamed.name == "KSAF-TV" and renamed.headline_count == 1
+                assert "KSAF-TV" in [i.outlet for i in await list_news(GM, db)]
+
+                with pytest.raises(HTTPException) as exc:  # duplicate, ignoring case
+                    await rename_outlet(outlets["KOMA"].id, NewsOutletWrite(name="ksaf-tv"), db, None)
+                assert exc.value.status_code == 409
+            async with sessions() as db:
+                assert "KOMA" in [i.outlet for i in await list_news(GM, db)]  # rolled back
+                with pytest.raises(HTTPException) as exc:
+                    await create_outlet(NewsOutletWrite(name="koma"), db, None)
+                assert exc.value.status_code == 409
+
+                # Deleting an outlet in use leaves its headline running with no outlet.
+                await delete_outlet(outlets["KOMA"].id, db, None)
+                by_headline = {i.headline: i.outlet for i in await list_news(GM, db)}
+                assert by_headline["Second"] == "" and by_headline["First"] == "KSAF-TV"
+                assert "KOMA" not in [o.name for o in await list_outlets(db, None)]
+                # ...until the GM picks another one; a blank outlet can't be set on purpose.
+                second = next(i for i in await list_news(GM, db) if i.headline == "Second")
+                assert (await update_news(second.id, NewsItemUpdate(outlet="NewsNet"), db, None)).outlet == "NewsNet"
+                with pytest.raises(ValueError):
+                    NewsItemUpdate(outlet="")
+                extra = await create_outlet(NewsOutletWrite(name="Rat City Radio"), db, None)
+                await delete_outlet(extra.id, db, None)
+                assert "Rat City Radio" not in [o.name for o in await list_outlets(db, None)]
+
+    asyncio.run(scenario())
+
+
+def test_outlet_list_is_capped(tmp_path):
+    async def scenario():
+        async with _database(tmp_path / "news.db") as sessions:
+            await _outlets(sessions, *[f"Outlet {i}" for i in range(MAX_NEWS_OUTLETS)])
+            async with sessions() as db:
+                with pytest.raises(HTTPException) as exc:
+                    await create_outlet(NewsOutletWrite(name="One too many"), db, None)
+                assert exc.value.status_code == 409
+
+    asyncio.run(scenario())
+
+
+def test_startup_fills_a_new_outlet_table_once(tmp_path, monkeypatch):
+    import app.main as main
+    from app.data.news_outlets import DEFAULT_NEWS_OUTLETS
+    from app.models.news import NewsItem
+
+    async def scenario():
+        engine = create_async_engine(f"sqlite+aiosqlite:///{(tmp_path / 'boot.db').as_posix()}")
+        monkeypatch.setattr(main, "engine", engine)
+        monkeypatch.setattr(main, "async_session", async_sessionmaker(engine, expire_on_commit=False))
+        try:
+            async with engine.begin() as conn:
+                await conn.run_sync(Base.metadata.create_all)
+            async with main.async_session() as db:  # a headline from before the outlet list
+                db.add_all([NewsItem(outlet="Seattle Screamsheet", headline="old"),
+                            NewsItem(outlet="ksaf", headline="older"),
+                            NewsItem(outlet="", headline="outlet deleted")])
+                await db.commit()
+            await main._seed_news_outlets()
+            async with main.async_session() as db:
+                names = [o.name for o in await list_outlets(db, None)]
+                assert len(names) == len(DEFAULT_NEWS_OUTLETS) + 1 and "Seattle Screamsheet" in names
+                assert "ksaf" not in names
+                assert "" not in names
+                assert sorted(i.outlet for i in await list_news(GM, db)) == ["", "KSAF", "Seattle Screamsheet"]
+                for o in await list_outlets(db, None):
+                    if o.headline_count == 0:
+                        await delete_outlet(o.id, db, None)
+            await main._seed_news_outlets()  # the GM's deletions stick
+            async with main.async_session() as db:
+                assert len(await list_outlets(db, None)) == 2
+        finally:
+            await engine.dispose()
+
+    asyncio.run(scenario())
+
+
+def test_migration_lists_outlets_that_existing_headlines_use(tmp_path):
+    import sqlite3
+    from tests.test_alembic_migrations import _alembic
+
+    database = tmp_path / "upgrade.db"
+    _alembic(database, "upgrade", "c4d9e2f7a611")  # headlines, but no outlet list yet
+    with sqlite3.connect(database) as db:
+        db.execute("INSERT INTO news_items (outlet, headline, is_published, sort_order, created_at) "
+                   "VALUES ('koma', 'x', 1, 10, '2026-12-01'), ('Seattle Screamsheet', 'y', 1, 20, '2026-12-01')")
+    _alembic(database, "upgrade", "d7a1c3e5b902")
+    with sqlite3.connect(database) as db:
+        names = {row[0] for row in db.execute("SELECT name FROM news_outlets")}
+        credited = sorted(row[0] for row in db.execute("SELECT outlet FROM news_items"))
+    assert {"KSAF", "KOMA", "Seattle Screamsheet"} <= names and "koma" not in names
+    assert credited == ["KOMA", "Seattle Screamsheet"]

@@ -22,7 +22,16 @@
     .nw-table td { padding:5px 6px; border-bottom:1px solid #161616; vertical-align:middle; }
     .nw-table input[type=text] { width:100%; }
     .nw-table .c-n { width:34px; color:var(--text-dim); font-size:var(--fs-sm); }
-    .nw-table .c-outlet { width:150px; }
+    .nw-table .c-outlet { width:220px; }
+    .nw-table .c-outlet select { width:100%; }
+    .nw-chips { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; }
+    .nw-chip { border:1px solid #1a2a1a; background:#111; color:var(--text); padding:5px 12px; font-family:var(--font); font-size:var(--fs-md); cursor:pointer; }
+    .nw-chip:hover { border-color:var(--cyan); color:var(--cyan); }
+    .nw-outlet-modal { max-width:480px; }
+    .nw-table select.needs-outlet { border-color:var(--amber); color:var(--amber); }
+    .nw-outlet-modal input[type=text] { width:100%; }
+    .nw-outlet-modal .hint { color:var(--text-dim); font-size:var(--fs-sm); margin:10px 0 0; line-height:1.5; }
+    .nw-form select { min-width:220px; }
     .nw-table .c-pub { width:46px; text-align:center; }
     .nw-table .c-act { width:126px; white-space:nowrap; text-align:right; }
     .nw-table tr.is-draft td { opacity:.55; }
@@ -59,7 +68,7 @@
       <div class="nw-form">
         <div class="field">
           <label class="lbl" for="nwOutlet">Outlet</label>
-          <input type="text" id="nwOutlet" list="nwOutlets" maxlength="60" placeholder="KSAF">
+          <select id="nwOutlet"></select>
         </div>
         <div class="field grow">
           <label class="lbl" for="nwHeadline">Headline</label>
@@ -68,7 +77,6 @@
         <label class="nw-pub"><input type="checkbox" class="chk-select" id="nwPublished" checked> Published</label>
         <button class="btn btn-green" id="nwAddBtn" onclick="addItem()">+ Add</button>
       </div>
-      <datalist id="nwOutlets"></datalist>
     </div>
 
     <div class="nw-box">
@@ -80,31 +88,64 @@
       </table>
       <div id="nwEmpty" class="empty-state hidden">No headlines yet.</div>
     </div>
+
+    <div class="nw-box">
+      <h3>Outlets <span class="nw-count" id="nwOutletCount"></span></h3>
+      <div class="nw-chips" id="nwOutletChips"></div>
+      <div id="nwOutletEmpty" class="empty-state hidden mb-14">No outlets yet. Add one before writing headlines.</div>
+      <button class="btn btn-green btn-sm" id="nwAddOutletBtn" onclick="newOutlet()">+ New Outlet</button>
+    </div>
   </div>
 </main>
 
+<div id="outletOverlay" class="edit-overlay" onclick="if (event.target === this) requestCloseOutlet()">
+  <div class="edit-modal nw-outlet-modal">
+    <div class="edit-modal-head">
+      <div class="edit-modal-title" id="outletTitle">Outlet</div>
+      <button class="btn btn-red" onclick="requestCloseOutlet()">x</button>
+    </div>
+    <div class="edit-modal-body">
+      <div id="outletAlert" class="alert"></div>
+      <label class="field-label" for="o-name">Name</label>
+      <input type="text" id="o-name" maxlength="60">
+      <p class="hint" id="o-used"></p>
+    </div>
+    <div class="edit-modal-foot" id="outletFoot" data-noautosave>
+      <button class="btn btn-red" id="o-delete" onclick="deleteOutlet()">&gt;&gt; Delete</button>
+      <button class="btn btn-green" onclick="requestCloseOutlet()">OK</button>
+    </div>
+  </div>
+</div>
+
 <script>
 let ITEMS = [];
-const MAX_ITEMS = 20;  // matches MAX_NEWS_ITEMS in app/schemas/news.py
-
-// Suggested outlets for the Outlet box (any outlet already in use is offered too). Invented
-// in-world channels for this campaign -- free text, so any name works.
-const PRESET_OUTLETS = [
-  'KSAF', 'KOMA', 'NewsNet', 'Metroplex Dispatch', 'Lone Star PIO', 'Barrens Bulletin',
-  'Corp Ledger', 'Puget Sound Screamsheet', 'UCAS Federal Wire', 'Salish-Shidhe Free Press',
-  'Pacific Rim Business Daily', 'Rat City Radio',
-];
+let OUTLETS = [];  // [{id, name}], A-Z; the GM's list from /news/outlets
+const MAX_ITEMS = 20;    // matches MAX_NEWS_ITEMS in app/schemas/news.py
+const MAX_OUTLETS = 30;  // matches MAX_NEWS_OUTLETS
 
 function alertMsg(msg, isErr) { showAlert(document.getElementById('globalAlert'), msg, !!isErr); }
 
 function syncTicker() { NewsTicker.show(document.getElementById('newsTicker'), ITEMS); }
 
-// Full rebuild of the table. Only for changes to the list itself (load, add, delete, reorder) --
-// rebuilding replaces every input, which would drop focus and anything typed after an edit.
+// <option>s for a headline's outlet dropdown. A headline whose outlet was deleted has none ("")
+// and shows a prompt until one is picked; one credited to a name not in the list keeps it as an
+// extra option, so its row never silently shows a different outlet.
+function outletOptions(selected) {
+  const names = OUTLETS.map(o => o.name);
+  if (selected && !names.includes(selected)) names.push(selected);
+  const prompt = selected ? '' : '<option value="" selected disabled>-- pick an outlet --</option>';
+  return prompt + names.map(n => `<option value="${esc(n)}" ${n === selected ? 'selected' : ''}>${esc(n)}</option>`).join('');
+}
+
+// -- Headlines --------------------------------------------------------------------------------
+
+// Full rebuild of the headline table. Only for changes to the list itself (load, add, delete,
+// reorder, an outlet rename) -- rebuilding replaces every input, which would drop focus and
+// anything typed after an edit.
 function render() {
   document.getElementById('nwRows').innerHTML = ITEMS.map((it, i) => `<tr data-id="${it.id}">
       <td class="c-n"></td>
-      <td class="c-outlet"><input type="text" maxlength="60" value="${esc(it.outlet)}" list="nwOutlets" onchange="patchItem(${it.id}, {outlet: this.value.trim()}, this)"></td>
+      <td class="c-outlet"><select onchange="patchItem(${it.id}, {outlet: this.value}, this)">${outletOptions(it.outlet)}</select></td>
       <td><input type="text" maxlength="240" value="${esc(it.headline)}" onchange="patchItem(${it.id}, {headline: this.value.trim()}, this)"></td>
       <td class="c-pub"><input type="checkbox" class="chk-select" ${it.is_published ? 'checked' : ''} onchange="patchItem(${it.id}, {is_published: this.checked}, this)"></td>
       <td class="c-act">
@@ -117,7 +158,7 @@ function render() {
 }
 
 // Everything that depends on the data but not on the inputs: ticker numbers, draft dimming,
-// counts, the outlet suggestions and the cap. Safe to run while the GM is typing.
+// counts, outlet usage and the caps. Safe to run while the GM is typing.
 function refreshState() {
   let n = 0;
   ITEMS.forEach(it => {
@@ -125,13 +166,12 @@ function refreshState() {
     if (!row) return;
     row.classList.toggle('is-draft', !it.is_published);
     row.querySelector('.c-n').textContent = it.is_published ? String(++n) : '--';
+    row.querySelector('.c-outlet select').classList.toggle('needs-outlet', !it.outlet);
   });
   document.getElementById('nwCount').textContent = `${n} published / ${ITEMS.length} total (max ${MAX_ITEMS})`;
   document.getElementById('nwEmpty').classList.toggle('hidden', ITEMS.length > 0);
-  document.getElementById('nwAddBtn').disabled = ITEMS.length >= MAX_ITEMS;
-  const outlets = [...new Set([...PRESET_OUTLETS, ...ITEMS.map(it => it.outlet)])]
-    .sort((a, b) => a.localeCompare(b));
-  document.getElementById('nwOutlets').innerHTML = outlets.map(o => `<option value="${esc(o)}">`).join('');
+  document.getElementById('nwAddBtn').disabled = ITEMS.length >= MAX_ITEMS || !OUTLETS.length;
+
 }
 
 async function loadItems() {
@@ -143,9 +183,9 @@ async function loadItems() {
 }
 
 async function addItem() {
-  const outlet = document.getElementById('nwOutlet').value.trim();
+  const outlet = document.getElementById('nwOutlet').value;
   const headline = document.getElementById('nwHeadline').value.trim();
-  if (!outlet || !headline) { alertMsg('Outlet and headline are both required.', true); return; }
+  if (!outlet || !headline) { alertMsg('Pick an outlet and write a headline.', true); return; }
   if (ITEMS.length >= MAX_ITEMS) { alertMsg(`The ticker holds at most ${MAX_ITEMS} headlines; delete one first.`, true); return; }
   const last = ITEMS.length ? ITEMS[ITEMS.length - 1].sort_order : 0;
   try {
@@ -164,10 +204,10 @@ async function addItem() {
 
 // Saves one field. The table is not rebuilt, so focus and in-progress typing elsewhere survive.
 async function patchItem(id, fields, input) {
-  if (('outlet' in fields && !fields.outlet) || ('headline' in fields && !fields.headline)) {
-    alertMsg('Outlet and headline cannot be blank.', true);
+  if ('headline' in fields && !fields.headline) {
+    alertMsg('A headline cannot be blank.', true);
     const it = ITEMS.find(x => x.id === id);
-    if (it && input) input.value = 'outlet' in fields ? it.outlet : it.headline;
+    if (it && input) input.value = it.headline;
     return;
   }
   try {
@@ -176,9 +216,7 @@ async function patchItem(id, fields, input) {
     const updated = await res.json();
     ITEMS = ITEMS.map(it => it.id === id ? updated : it);
     // Show the server's trimmed text, unless the GM has gone back into this box.
-    if (input && input.type === 'text' && document.activeElement !== input) {
-      input.value = 'outlet' in fields ? updated.outlet : updated.headline;
-    }
+    if (input && input.type === 'text' && document.activeElement !== input) input.value = updated.headline;
     refreshState();
     syncTicker();
   } catch (e) {
@@ -218,12 +256,157 @@ async function removeItem(id) {
   }
 }
 
+// -- Outlets ----------------------------------------------------------------------------------
+// The list is names only; each opens in a modal that saves as you type (makeManageAutoSave).
+
+const byName = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+let editingOutletId = null;
+
+// The Add Headline dropdown, keeping its current pick when that outlet still exists.
+function renderOutletPicker() {
+  const picker = document.getElementById('nwOutlet');
+  const keep = picker.value;
+  picker.innerHTML = OUTLETS.map(o => `<option value="${esc(o.name)}">${esc(o.name)}</option>`).join('');
+  if (OUTLETS.some(o => o.name === keep)) picker.value = keep;
+}
+
+function renderOutlets() {
+  OUTLETS.sort(byName);
+  document.getElementById('nwOutletChips').innerHTML = OUTLETS.map(o =>
+    `<button type="button" class="nw-chip" onclick="openOutlet(${o.id})">${esc(o.name)}</button>`).join('');
+  document.getElementById('nwOutletCount').textContent = `${OUTLETS.length} (max ${MAX_OUTLETS})`;
+  document.getElementById('nwOutletEmpty').classList.toggle('hidden', OUTLETS.length > 0);
+  document.getElementById('nwAddOutletBtn').disabled = OUTLETS.length >= MAX_OUTLETS;
+  renderOutletPicker();
+  refreshState();
+}
+
+async function loadOutlets() {
+  const res = await apiFetch('/news/outlets');
+  if (!res.ok) await apiThrow(res);
+  OUTLETS = (await res.json()).map(o => ({ id: o.id, name: o.name }));
+  renderOutlets();
+}
+
+const creditedOn = name => ITEMS.filter(it => it.outlet === name).length;
+const headlineCount = n => `${n} headline${n === 1 ? '' : 's'}`;
+
+// Usage line for the outlet in the modal.
+function refreshOutletModal() {
+  const outlet = OUTLETS.find(o => o.id === editingOutletId);
+  if (!outlet) return;
+  const used = creditedOn(outlet.name);
+  document.getElementById('outletTitle').textContent = outlet.name;
+  document.getElementById('o-used').textContent = used
+    ? `Credited on ${headlineCount(used)}. Renaming updates ${used === 1 ? 'it' : 'them'}; deleting clears the outlet until you pick another.`
+    : 'Not credited on any headline.';
+}
+
+function openOutlet(id) {
+  const outlet = OUTLETS.find(o => o.id === id);
+  if (!outlet) return;
+  editingOutletId = id;
+  document.getElementById('outletAlert').className = 'alert';
+  document.getElementById('o-name').value = outlet.name;
+  refreshOutletModal();
+  document.getElementById('outletOverlay').classList.add('open');
+  outletSaver.open();
+  document.getElementById('o-name').focus();
+}
+
+function closeOutlet() {
+  outletSaver.cancel();
+  editingOutletId = null;
+  document.getElementById('outletOverlay').classList.remove('open');
+}
+
+// OK, backdrop click and Escape: save anything pending first; stay open if that save fails.
+async function requestCloseOutlet() {
+  if (!document.getElementById('outletOverlay').classList.contains('open')) return;
+  if (await outletSaver.flush()) closeOutlet();
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape') requestCloseOutlet(); });
+
+// Auto-save target: rename the outlet. The server renames it on every headline in the same
+// transaction, so the page mirrors that locally instead of re-fetching.
+async function saveOutlet() {
+  const outlet = OUTLETS.find(o => o.id === editingOutletId);
+  if (!outlet) return;
+  const name = document.getElementById('o-name').value.trim();
+  if (!name) throw new Error('Name is required');
+  if (name === outlet.name) return;
+  const res = await apiFetch(`/news/outlets/${outlet.id}`, { method: 'PATCH', body: JSON.stringify({ name }) });
+  if (!res.ok) await apiThrow(res);
+  const old = outlet.name;
+  outlet.name = (await res.json()).name;
+  ITEMS = ITEMS.map(it => it.outlet === old ? { ...it, outlet: outlet.name } : it);
+  renderOutlets();
+  render();
+  syncTicker();
+  refreshOutletModal();
+}
+
+const outletSaver = makeManageAutoSave({
+  overlayId: 'outletOverlay',
+  foot: document.getElementById('outletFoot'),
+  save: saveOutlet,
+  snapshot: () => document.getElementById('o-name').value.trim(),
+});
+
+// Created up front (the app's edit-modal convention), then opened with the name selected.
+async function newOutlet() {
+  if (OUTLETS.length >= MAX_OUTLETS) { alertMsg(`The outlet list holds at most ${MAX_OUTLETS}; delete one first.`, true); return; }
+  const taken = new Set(OUTLETS.map(o => o.name.toLowerCase()));
+  let name = 'New Outlet';
+  for (let n = 2; taken.has(name.toLowerCase()); n++) name = `New Outlet ${n}`;
+  try {
+    const res = await apiFetch('/news/outlets', { method: 'POST', body: JSON.stringify({ name }) });
+    if (!res.ok) await apiThrow(res);
+    const created = await res.json();
+    OUTLETS.push({ id: created.id, name: created.name });
+    renderOutlets();
+    render();  // headline dropdowns gain the new outlet
+    openOutlet(created.id);
+    document.getElementById('o-name').select();
+  } catch (e) {
+    alertMsg(`Could not add outlet: ${e.message || e}`, true);
+  }
+}
+
+// Headlines credited to it stay, with no outlet, until the GM picks another (the server clears them).
+async function deleteOutlet() {
+  const outlet = OUTLETS.find(o => o.id === editingOutletId);
+  if (!outlet) return;
+  const used = creditedOn(outlet.name);
+  const note = used ? ` ${headlineCount(used)} will have no outlet until you pick another.` : '';
+  if (!await showConfirm(`Delete the outlet "${outlet.name}"?${note}`)) return;
+  outletSaver.cancel();
+  try {
+    const res = await apiFetch(`/news/outlets/${outlet.id}`, { method: 'DELETE' });
+    if (!res.ok) await apiThrow(res);
+    OUTLETS = OUTLETS.filter(o => o.id !== outlet.id);
+    ITEMS = ITEMS.map(it => it.outlet === outlet.name ? { ...it, outlet: '' } : it);
+    closeOutlet();
+    renderOutlets();
+    render();
+    syncTicker();
+  } catch (e) {
+    outletSaver.open();
+    showAlert(document.getElementById('outletAlert'), `Could not delete: ${e.message || e}`, true, true);
+  }
+}
+
 // Admin view only. Runners -- and a GM previewing as a runner -- get a blank page, matching what
 // the server allows: in runner view it returns published headlines only and refuses every edit.
 bootstrapAuth().then(async ctx => {
   if (!ctx || !isAdminMode()) return;
   document.getElementById('nwMain').classList.remove('hidden');
-  try { await loadItems(); } catch (e) { alertMsg(`Could not load headlines: ${e.message || e}`, true); }
+  try {
+    await loadOutlets();
+    await loadItems();
+  } catch (e) {
+    alertMsg(`Could not load the newsfeed: ${e.message || e}`, true);
+  }
 });
 </script>
 <script src="ambiance.js"></script>

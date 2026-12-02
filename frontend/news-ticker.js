@@ -17,8 +17,7 @@ const NewsTicker = (() => {
   function _itemHtml(item, n, total) {
     return `<span class="news-item">`
       + `<span class="news-count">${n}/${total}</span>`
-      + `<span class="news-outlet">${esc(item.outlet)}</span>`
-      + `<span class="news-sep">//</span>`
+      + (item.outlet ? `<span class="news-outlet">${esc(item.outlet)}</span><span class="news-sep">//</span>` : '')
       + `<span class="news-headline">${esc(item.headline)}</span>`
       + `</span>`;
   }
