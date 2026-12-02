@@ -1,0 +1,125 @@
+# Run write-up template. Copy to runs-private/<run-name>.toml (git-ignored), fill it in, then
+# preview it with tools/load_run.py -- see docs/run-writeup-guide.md.
+#
+# Names (runners, orgs, locations, outlets) are matched ignoring case and extra spaces, and must
+# already exist on the site unless this file creates them ([[npc]], [[location]]). The loader
+# checks every name before writing anything.
+#
+# Multi-line text: wrap it in ''' ... ''' (three single quotes). Apostrophes inside are fine.
+
+[run]
+title = "Run Title"                 # 60 characters or fewer reads best
+session_date = "2026-01-31"         # the real-world date you played (YYYY-MM-DD)
+outcome = "success"                 # success | partial_success | failure | critical_failure | abandoned | incidental
+employer = "Mr. Johnson"            # as the players know them -- PLAYERS SEE THIS
+source_adventure = ""               # optional: published adventure name; tags new NPCs/locations (defaults to the title)
+
+# PLAYERS SEE: objective, result, casualties, tags, and the runner list. Nothing secret here.
+objective = '''
+What the runners were hired (or set out) to do.
+'''
+result = '''
+The story of the run, as the runners lived it. Several paragraphs is fine.
+'''
+casualties = '''
+Who died or was badly hurt. Leave empty if nobody.
+'''
+
+# GM-only record (the run page doesn't show it). Also used for the Discord line.
+payout = "10,000 each"
+
+runners = ["Runner One", "Runner Two"]    # every PC on the run
+locations = []                            # existing locations, or ones created below
+organizations = []                        # orgs to link -- PLAYERS SEE these on the run
+
+# Exposure tags (drive heat): witnesses, collateral_damage, public_scene, media_attention,
+#   casualties, wetwork, assassination, magic_use, vehicle_chase, data_theft, extraction,
+#   bribery, false_flag, stealth
+# Consequence tags (feed the suggestion engine): run_success_clean, run_success_exposed,
+#   run_partial_success, run_partial_failure, run_failure_quiet, run_failure_exposed,
+#   run_abandoned, run_incidental, megacorp_offended, megacorp_burned, megacorp_favored,
+#   government_offended, government_burned, government_favored, gang_burned, gang_favored,
+#   syndicate_burned, syndicate_favored, npc_major_killed, npc_minor_killed, npc_major_betrayed,
+#   npc_major_rescued, npc_contact_burned, npc_contact_upgraded, pc_identity_exposed,
+#   pc_bounty_placed, pc_reputation_shift, pc_injured_seriously, location_burned,
+#   location_destroyed, location_secured, location_corp_lockdown, location_gang_claimed,
+#   asset_data_stolen, asset_data_leaked, asset_person_extracted, asset_person_lost,
+#   asset_item_retrieved, asset_item_destroyed, heat_low, heat_medium, heat_high, heat_extreme,
+#   heat_cleared, political_shift, corp_war_triggered, awakened_event, matrix_event,
+#   favor_owed_to_team, team_owes_favor
+tags = []
+
+# Threads you want to keep an eye on (stored on the run, GM-only).
+tracked_consequences = []
+
+[options]
+# true lists every automatic ally/rival standing change in the run's Excluded Changes (can be
+# long for big corps); false (default) just notes in the GM notes that none were applied.
+record_rejected_knock_ons = false
+
+# -- GM notes (never shown to players) --------------------------------------------------------
+[gm_notes]
+secrets = [
+  # '''Things only the GM knows: who really did what, who's behind the Johnson.''',
+]
+background = [
+  # '''Hidden world wiring, open threads, who's looking for whom.''',
+]
+recovered = [
+  # '''Loot taken. The app doesn't track gear -- add it to sheets by hand.''',
+]
+summary_as_submitted = '''
+Your raw summary of the session, as you'd write it.
+'''
+clarifications = [
+  # '''Answers to the questions a reader would ask: who was seen, who knows what.''',
+]
+
+# -- New records the run introduces (skipped if one with the same name exists) ----------------
+# [[npc]]
+# name = "Name"
+# title = "What they do"
+# archetype = "Fixer"          # optional
+# gender = "Female"            # optional
+# race = "Human"               # default Human
+# description = '''What players can see.'''
+# notes = '''GM-only notes.'''
+# active = true                # false hides them from players
+
+# [[location]]
+# name = "Place"
+# location_type = "bar"
+# city = "Seattle"
+# district = "Redmond Barrens"
+# description = '''What players can see.'''
+# notes = '''GM-only notes.'''
+# active = true
+
+# [[rename]]
+# character = "old name"
+# to = "New Name"
+
+# -- Reputation and standing (types: street_cred, notoriety, public_awareness, heat, org_standing)
+# [[change]]
+# runners = ["Runner One", "Runner Two"]
+# type = "street_cred"
+# delta = 1
+# reason = "Why"
+#
+# [[change]]
+# runners = ["Runner One"]
+# type = "org_standing"
+# org = "Organization Name"
+# delta = -2
+# reason = "Why"
+
+# -- Karma, applied to each Dossier through the run (every 10th point earned goes to Karma Pool)
+[karma]
+# "Runner One" = 4
+# "Runner Two" = 5
+
+# -- Headlines (outlets must be in Tools > News; they go to the front of the ticker) ----------
+# [[headline]]
+# outlet = "KSAF"
+# headline = "What the news says"
+# published = true

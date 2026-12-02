@@ -34,6 +34,9 @@ data/traces/
 # User-uploaded character portraits
 data/uploads/
 
+# Run write-ups (GM secrets): tools/run_template.toml copies live here, never in git
+runs-private/
+
 # Production admin token and the local note on where private reference material lives
 ADMIN_TOKEN.md
 LOCAL_REFERENCE.md

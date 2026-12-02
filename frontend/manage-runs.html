@@ -846,9 +846,9 @@ function buildRunDetail(run) {
 
   let html = '';
   if (run.session_date) html += `<div class="run-detail-label">Mission Date</div><div>${esc(srDate(run.session_date))}</div>`;
-  if (run.objective) html += `<div class="run-detail-label">Objective</div><div>${esc(run.objective)}</div>`;
-  if (run.result)    html += `<div class="run-detail-label">Result</div><div>${esc(run.result)}</div>`;
-  if (run.casualties) html += `<div class="run-detail-label">Casualties / Injuries</div><div>${esc(run.casualties)}</div>`;
+  if (run.objective) html += `<div class="run-detail-label">Objective</div><div class="run-detail-prose">${esc(run.objective)}</div>`;
+  if (run.result)    html += `<div class="run-detail-label">Result</div><div class="run-detail-prose">${esc(run.result)}</div>`;
+  if (run.casualties) html += `<div class="run-detail-label">Casualties / Injuries</div><div class="run-detail-prose">${esc(run.casualties)}</div>`;
 
   const tags = run.outcome_tags || [];
   if (tags.length) html += `<div class="run-detail-label">Tags</div><div style="display:flex;flex-wrap:wrap;gap:5px">${tags.map(t => `<span style="font-size:.65rem;border:1px solid #7a3f18;padding:1px 7px;color:#d2894a">${esc(t)}</span>`).join('')}</div>`;

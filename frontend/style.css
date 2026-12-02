@@ -1837,6 +1837,8 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
 
 .run-detail        { display: none; margin-top: 12px; padding-top: 12px; border-top: 1px solid #1a1a1a; font-size: var(--fs-md); line-height: 1.6; }
 .run-detail.open   { display: block; }
+/* Objective / Result / Casualties keep the GM's paragraph breaks (a run write-up can run several paragraphs). */
+.run-detail-prose  { white-space: pre-line; }
 .run-detail-label  { font-size: var(--fs-xs); letter-spacing: 2px; color: var(--text-dim); text-transform: uppercase; margin-top: 10px; margin-bottom: 2px; }
 
 /* AI parse panel */

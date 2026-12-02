@@ -38,6 +38,7 @@ chat-session-resources/
 workspaceStorage/
 *.log
 reference-private/
+runs-private/
 npc_dossiers_full.txt
 
 # Docs: keep docs/ai_parser_reference.md (read at runtime by narrative_parser) and the small
