@@ -184,3 +184,27 @@ def test_world_context_holds_runners_active_and_named_entities_only(tmp_path):
     assert {o["id"] for o in ctx["organizations"]} == {ids["active_org"], ids["named_org"], ids["quiet_org"]}
     assert [loc["id"] for loc in ctx["locations"]] == [ids["named_loc"]]
     assert [p["name"] for p in ctx["people"]] == ["Kyle Morgan"]
+
+
+def test_world_context_finds_npcs_by_real_name(tmp_path):
+    async def scenario():
+        async with _database(tmp_path / "real.db") as sessions:
+            async with sessions() as db:
+                runner = Character(name="Setter", is_pc=True)
+                minefield = Character(name="Minefield", is_pc=False, first_name="Margaret", last_name="Dunleavy")
+                necktie = Character(name="Necktie", is_pc=False, first_name="Raymond", last_name="Ashworth")
+                quiet = Character(name="Spyglass", is_pc=False, first_name="Hollis", last_name="Grady")
+                db.add_all([runner, minefield, necktie, quiet])
+                await db.commit()
+                runner_id = runner.id
+            async with sessions() as db:
+                return await _parse_world_context(
+                    db, "Dunleavy signed the change orders; Raymond Ashworth paid for it.", [runner_id])
+
+    ctx = asyncio.run(scenario())
+    # Named by last name or full real name (hidden or not -- the parser is GM-only); the real name
+    # rides along so the model can tie "Dunleavy" to Minefield.
+    assert sorted(ctx["people"], key=lambda p: p["name"]) == [
+        {"name": "Minefield", "title": None, "organization_id": None, "real_name": "Margaret Dunleavy"},
+        {"name": "Necktie", "title": None, "organization_id": None, "real_name": "Raymond Ashworth"},
+    ]

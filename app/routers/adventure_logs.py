@@ -292,6 +292,16 @@ def _named_in(text: str, name: str | None) -> bool:
     return re.search(rf"(?<!\w){re.escape(name.casefold())}(?!\w)", text) is not None
 
 
+def _real_name(c: Character) -> str:
+    return " ".join(p for p in ((c.first_name or "").strip(), (c.last_name or "").strip()) if p)
+
+
+def _person_named_in(text: str, c: Character) -> bool:
+    """An NPC is named by their alias, their full real name or their real last name. This is the
+    GM-only parser, so a real name still hidden from players counts too."""
+    return any(_named_in(text, n) for n in (c.name, _real_name(c), c.last_name))
+
+
 async def _parse_world_context(db: AsyncSession, narrative: str, participant_ids: list[int]) -> dict:
     """What the parser may see: the runners, plus the entities that are active or named.
 
@@ -334,7 +344,7 @@ async def _parse_world_context(db: AsyncSession, narrative: str, participant_ids
         c for c in (await db.execute(
             select(Character).where(Character.is_pc == False, Character.is_draft == False)  # noqa: E712
         )).scalars().all()
-        if _named_in(text, c.name)
+        if _person_named_in(text, c)
     ]
 
     tick = await current_tick(db)
@@ -372,7 +382,8 @@ async def _parse_world_context(db: AsyncSession, narrative: str, participant_ids
             for loc in locations
         ],
         "people": (
-            [{"name": c.name, "title": c.title, "organization_id": c.organization_id} for c in npcs]
+            [{"name": c.name, "title": c.title, "organization_id": c.organization_id,
+              **({"real_name": _real_name(c)} if _real_name(c) else {})} for c in npcs]
             + [{"name": c.name, "contact_of": c.owner_id, "profession": c.profession,
                 "organization_id": c.organization_id} for c in contacts if c.npc_id is not None]
         ),

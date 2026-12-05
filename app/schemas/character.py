@@ -22,6 +22,10 @@ def _cap_json_bytes(v, field_name: str):
 
 class CharacterBase(BaseModel):
     name: str = Field(max_length=200)
+    # Real name (see the Character model): shown as "First 'Alias' Last" once real_name_known.
+    first_name: Optional[str] = Field(default=None, max_length=100)
+    last_name: Optional[str] = Field(default=None, max_length=100)
+    real_name_known: bool = False
     is_pc: bool = True
     archetype: Optional[str] = Field(default=None, max_length=100)
     title: Optional[str] = Field(default=None, max_length=200)
@@ -157,6 +161,9 @@ class DossierRebuild(CharacterCreate):
 class CharacterUpdate(BaseModel):
     model_config = ConfigDict(extra='forbid')
     name: Optional[str] = Field(default=None, max_length=200)
+    first_name: Optional[str] = Field(default=None, max_length=100)
+    last_name: Optional[str] = Field(default=None, max_length=100)
+    real_name_known: Optional[bool] = None
     is_pc: Optional[bool] = None
     archetype: Optional[str] = Field(default=None, max_length=100)
     title: Optional[str] = Field(default=None, max_length=200)
@@ -221,6 +228,14 @@ class CharacterUpdate(BaseModel):
     # GM only (NPCs): the runner whose player may edit this contact; null makes it GM-only again.
     origin_pc_id: Optional[int] = None
 
+    @field_validator("real_name_known")
+    @classmethod
+    def _real_name_known_not_null(cls, v):
+        # Omit the field to leave it alone; an explicit null can't be stored (NOT NULL column).
+        if v is None:
+            raise ValueError("real_name_known must be true or false")
+        return v
+
     @field_validator("priorities", "skills", "spells", "adept_powers", "gear")
     @classmethod
     def _cap_json_fields(cls, v, info):
@@ -247,6 +262,8 @@ class CharacterRead(CharacterBase):
     created_at: datetime
     updated_at: datetime
     organization_name: Optional[str] = None
+    # What every page shows: "First 'Alias' Last" once the real name is known, else the alias.
+    display_name: str = ""
     lifestyle_name: Optional[str] = None
     lifestyle_monthly_cost: int = 0
     is_claimed: bool = False

@@ -427,7 +427,7 @@ function freshState() {
     editId: null,     // re-editing a finished runner (?edit=) -- see the edit-mode block below
     contacts: [{ name:"", archetype:"", type:"Contact" }, { name:"", archetype:"", type:"Contact" }],
     languages: [],
-    identity: { handle:"", name:"", sex:"", age:"", archetype:"", archetypeCustom:"", nationality:"", lifestyle:"Street", lifestylePermanent:false, desc:"" },
+    identity: { handle:"", name:"", firstName:"", lastName:"", sex:"", age:"", archetype:"", archetypeCustom:"", nationality:"", lifestyle:"Street", lifestylePermanent:false, desc:"" },
     // Auto-generated mechanical notes for gear that grants an effect this sheet doesn't model as a
     // first-class field (e.g. a weapon-granting cyberware's damage code) -- see SITUATIONAL_NOTES
     // (shared.js) / chargenAppendNote below. Not a player-editable field in chargen itself; it just
@@ -444,6 +444,12 @@ function normalizeState(s) {
   out.prio = { ...fresh.prio, ...(s.prio||{}) };
   out.base = { ...fresh.base, ...(s.base||{}) };
   out.identity = { ...fresh.identity, ...(s.identity||{}) };
+  // A draft from before the real name was split keeps it in identity.name: last word is the last name.
+  if (!out.identity.firstName && !out.identity.lastName && String(out.identity.name || "").trim()) {
+    const words = String(out.identity.name).trim().split(/\s+/);
+    out.identity.lastName = words.length > 1 ? words.pop() : "";
+    out.identity.firstName = words.join(" ");
+  }
   out.gear = { ...fresh.gear, ...(s.gear||{}) };
   GEAR_KEYS.forEach(k => { if (!Array.isArray(out.gear[k])) out.gear[k] = []; });
   ["spells","powers","skills","contacts","languages","foci","programs"].forEach(k => { if (!Array.isArray(out[k])) out[k] = []; });
@@ -1689,7 +1695,8 @@ function stepFinish() {
   return `
     <div class="cbx-form">
       <label>Handle / Alias <input type="text" data-id="handle" value="${esc(id.handle)}"></label>
-      <label>Legal Name <input type="text" data-id="name" value="${esc(id.name)}"></label>
+      <label>Real First Name <input type="text" data-id="firstName" maxlength="100" value="${esc(id.firstName)}"></label>
+      <label>Real Last Name <input type="text" data-id="lastName" maxlength="100" value="${esc(id.lastName)}"></label>
       <label>Archetype
         <select data-id="archetype">
           <option value="">-- select --</option>
@@ -2165,7 +2172,9 @@ function commitPayload() {
   const softwareOn = !!(computer && (computer.conc || "").trim() === "Software");
   const matrixOn = !!(softwareOn && (computer.spec || "").trim());
   return {
-    name: (id.handle || id.name || "Unnamed Runner").slice(0, 200),
+    name: (id.handle || [id.firstName, id.lastName].filter(Boolean).join(" ") || "Unnamed Runner").slice(0, 200),
+    first_name: (id.firstName || "").trim().slice(0, 100) || null,
+    last_name: (id.lastName || "").trim().slice(0, 100) || null,
     is_pc: true,
     archetype: (id.archetype === "Custom" ? (id.archetypeCustom || "").trim() : id.archetype) || null,
     race: isMeta() ? state.metatype : "Human",
@@ -2292,7 +2301,7 @@ function hydrateStateFromCharacter(c) {
   const arch = c.archetype || "";
   const archNamed = PC_ARCHETYPES.includes(arch);
   state.identity = {
-    handle: c.name || "", name: "", sex: c.gender || "",
+    handle: c.name || "", name: "", firstName: c.first_name || "", lastName: c.last_name || "", sex: c.gender || "",
     age: (c.age != null) ? String(c.age) : "",
     nationality: c.nationality || "",
     archetype: arch ? (archNamed ? arch : "Custom") : "",
@@ -2489,6 +2498,8 @@ function editLoad(char, cs, contacts) {
     ? { archetype: arch, archetypeCustom: "" } : { archetype: "Custom", archetypeCustom: arch });
   Object.assign(s.identity, {
     handle: char.name || s.identity.handle,
+    // The sheet's real name wins over the saved build's (it's edited on the Dossier too).
+    ...((char.first_name || char.last_name) ? { firstName: char.first_name || "", lastName: char.last_name || "" } : {}),
     sex: char.gender ?? s.identity.sex,
     age: char.age != null ? String(char.age) : s.identity.age,
     nationality: char.nationality ?? s.identity.nationality,
@@ -2618,7 +2629,7 @@ function editChanges(orig, char, refunds) {
     else if (ctText(now) !== ctText(c)) changes.push({ label: "Contact", from: ctText(c), to: ctText(now) });
   });
   state.contacts.filter(c => !c.id && (c.name || "").trim()).forEach(c => changes.push({ label: "New contact", from: "--", to: ctText(c) }));
-  [["handle", "Handle"], ["sex", "Gender"], ["nationality", "Nationality"], ["age", "Age"], ["desc", "Description"],
+  [["handle", "Handle"], ["firstName", "Real first name"], ["lastName", "Real last name"], ["sex", "Gender"], ["nationality", "Nationality"], ["age", "Age"], ["desc", "Description"],
    ["lifestyle", "Lifestyle"], ["archetype", "Archetype"]].forEach(([k, l]) => {
     if (!sameJSON(orig.identity[k], state.identity[k])) changes.push({ label: l, from: String(orig.identity[k] || "--"), to: String(state.identity[k] || "--") });
   });

@@ -378,9 +378,14 @@ def build_fields(c, contacts, primary_vehicle=None, legal_name=None, assume_ri=0
 
     # Identity ---------------------------------------------------------------
     handle = c.get("name") or "Unnamed"
-    # Legal name is a chargen free-text input persisted in chargen_state.identity.name; derive it
-    # from the record so every caller (web endpoint or CLI) renders identical content. An explicit
-    # legal_name arg still overrides (CLI --legal-name).
+    # The real name is the record's first_name/last_name (edited on the Dossier and in the builder);
+    # derive it from the record so every caller (web endpoint or CLI) renders identical content. A
+    # record from before those columns falls back to the builder's old chargen_state.identity.name.
+    # An explicit legal_name arg still overrides (CLI --legal-name).
+    if not legal_name:
+        legal_name = " ".join(
+            p for p in ((c.get("first_name") or "").strip(), (c.get("last_name") or "").strip()) if p
+        ) or None
     if not legal_name:
         _cg = c.get("chargen_state")
         if isinstance(_cg, dict):

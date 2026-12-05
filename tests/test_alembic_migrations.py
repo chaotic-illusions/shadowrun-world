@@ -234,3 +234,38 @@ def test_skills_move_to_concentration_lists(tmp_path):
         {"name": "Spanish", "group": "language", "rating": 2, "free": False, "concs": [], "specs": []},
     ]
     assert json.loads(got_state) == state   # the wizard keeps its own single conc/spec shape
+
+
+def test_real_names_split_out_of_names(tmp_path):
+    database = tmp_path / "real_names.db"
+    _alembic(database, "upgrade", "e8b2f4a6c013")
+    with sqlite3.connect(database) as db:
+        cols = "name, is_pc, race, show_background, contact_skills, connection, is_active, created_at, updated_at"
+        vals = "'Human', 0, '[]', 1, 1, '2026-12-04', '2026-12-04'"
+        db.execute(f"INSERT INTO characters (id, {cols}, chargen_state) VALUES (1, 'Setter', 1, {vals}, ?)",
+                   (json.dumps({"identity": {"name": "Bigsby Fletcher"}}),))
+        db.execute(f"INSERT INTO characters (id, {cols}, chargen_state) VALUES (2, 'The Wall', 1, {vals}, ?)",
+                   (json.dumps({"identity": {"name": "Bruno"}}),))
+        for npc_id, name in ((10, "Det. Hollis 'Spyglass' Grady"), (11, "Rowena O'Malley"), (12, "Harry")):
+            db.execute(f"INSERT INTO characters (id, {cols}) VALUES (?, ?, 0, {vals})", (npc_id, name))
+        db.execute("INSERT INTO contacts (owner_id, npc_id, name, contact_type, loyalty, connection, is_active) "
+                   "VALUES (1, 10, 'Det. Hollis ''Spyglass'' Grady', 'Contact', 1, 1, 1)")
+    _alembic(database, "upgrade", "c4d8e2f6a913")
+    with sqlite3.connect(database) as db:
+        rows = {r[0]: r[1:] for r in db.execute(
+            "SELECT id, name, first_name, last_name, real_name_known FROM characters")}
+        contact = db.execute("SELECT name FROM contacts").fetchone()[0]
+    # A runner's legal name leaves the builder state, still hidden.
+    assert rows[1] == ("Setter", "Bigsby", "Fletcher", 0)
+    assert rows[2] == ("The Wall", "Bruno", None, 0)
+    # A packed NPC name splits, stays known (it was already shown to everyone) and its contact
+    # row takes the alias; an apostrophe in a plain name isn't an alias.
+    assert rows[10] == ("Spyglass", "Det. Hollis", "Grady", 1)
+    assert rows[11] == ("Rowena O'Malley", None, None, 0)
+    assert rows[12] == ("Harry", None, None, 0)
+    assert contact == "Spyglass"
+    # Downgrade packs NPC names back so no real name is lost.
+    _alembic(database, "downgrade", "e8b2f4a6c013")
+    with sqlite3.connect(database) as db:
+        assert db.execute("SELECT name FROM characters WHERE id = 10").fetchone()[0] == "Det. Hollis 'Spyglass' Grady"
+        assert db.execute("SELECT name FROM contacts").fetchone()[0] == "Det. Hollis 'Spyglass' Grady"

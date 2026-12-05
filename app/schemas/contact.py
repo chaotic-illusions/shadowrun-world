@@ -56,4 +56,6 @@ class ContactUpdate(BaseModel):
 
 class ContactRead(ContactBase):
     id: int
+    # The linked NPC's display name ("First 'Alias' Last" once their real name is known), else name.
+    display_name: str = ""
     model_config = ConfigDict(from_attributes=True)

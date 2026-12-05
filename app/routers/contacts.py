@@ -3,7 +3,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dependencies import get_db, get_or_404, apply_update
-from app.models.character import Character
+from app.models.character import Character, format_display_name
 from app.models.contact import Contact
 from app.schemas.contact import ContactCreate, ContactUpdate, ContactRead
 from app.auth.dependencies import get_admin_token, get_any_token
@@ -27,11 +27,26 @@ def _is_privileged_view(ctx: dict) -> bool:
     return bool(ctx.get("is_admin")) and not ctx.get("view_as_player")
 
 
-def serialize_contact(contact: Contact, ctx: dict) -> dict:
+def serialize_contact(contact: Contact, ctx: dict, names: dict[int, str] | None = None) -> dict:
+    """``names``: linked NPCs' display names (npc_display_names) -- "First 'Alias' Last" once the
+    real name is known. Without one the contact shows its own name, the alias."""
     data = ContactRead.model_validate(contact, from_attributes=True).model_dump()
+    data["display_name"] = (names or {}).get(contact.npc_id) or contact.name
     if not _is_privileged_view(ctx):
         data["notes"] = None
     return data
+
+
+async def npc_display_names(db: AsyncSession, contacts) -> dict[int, str]:
+    """Display name of each contact's linked NPC, by NPC id (one query)."""
+    ids = {c.npc_id for c in contacts if c.npc_id}
+    if not ids:
+        return {}
+    rows = await db.execute(
+        select(Character.id, Character.name, Character.first_name, Character.last_name, Character.real_name_known)
+        .where(Character.id.in_(ids))
+    )
+    return {row[0]: format_display_name(row[1], row[2], row[3], row[4]) for row in rows.all()}
 
 
 async def visible_contacts(db: AsyncSession, contacts, ctx: dict) -> list[Contact]:
@@ -72,7 +87,8 @@ async def list_contacts(
         q = q.where(Contact.organization_id == organization_id)
     result = await db.execute(q.order_by(Contact.name))
     contacts = await visible_contacts(db, result.scalars().all(), ctx)
-    return [serialize_contact(contact, ctx) for contact in contacts]
+    names = await npc_display_names(db, contacts)
+    return [serialize_contact(contact, ctx, names) for contact in contacts]
 
 
 @router.post("/", response_model=ContactRead, status_code=201)
@@ -100,7 +116,7 @@ async def get_contact(
     contact = await get_or_404(db, Contact, contact_id)
     if not await visible_contacts(db, [contact], ctx):
         raise HTTPException(status_code=404, detail="Contact not found")
-    return serialize_contact(contact, ctx)
+    return serialize_contact(contact, ctx, await npc_display_names(db, [contact]))
 
 
 @router.patch("/{contact_id}", response_model=ContactRead)

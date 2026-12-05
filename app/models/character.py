@@ -12,6 +12,14 @@ LIFESTYLE_TIERS = ("Street", "Squatter", "Low", "Middle", "High", "Luxury")
 LIFESTYLE_MONTHLY_COST = (0, 100, 1000, 5000, 10000, 100000)
 
 
+def format_display_name(name: str, first_name: str | None, last_name: str | None, known: bool) -> str:
+    """"First 'Alias' Last" once the real name is known; otherwise the name the world knows them by."""
+    first, last = (first_name or "").strip(), (last_name or "").strip()
+    if not known or not (first or last):
+        return name
+    return " ".join(part for part in (first, f"'{name}'", last) if part)
+
+
 def lifestyle_monthly_cost_for(level: int | None, permanent: bool = False) -> int:
     """Canonical monthly upkeep for a lifestyle tier (0 for Street/unset/out-of-range/permanent)."""
     if permanent or level is None or not (0 <= level < len(LIFESTYLE_MONTHLY_COST)):
@@ -23,7 +31,13 @@ class Character(Base):
     __tablename__ = "characters"
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    # The name the world knows them by: a runner's or contact's street alias, or the full name of
+    # someone with none. The real name, when it differs, is first_name/last_name; until
+    # real_name_known is set only the GM, the runner's player and a contact's owning player see it.
     name: Mapped[str] = mapped_column(String(200), index=True)
+    first_name: Mapped[str | None] = mapped_column(String(100), default=None)
+    last_name: Mapped[str | None] = mapped_column(String(100), default=None)
+    real_name_known: Mapped[bool] = mapped_column(default=False)
     is_pc: Mapped[bool] = mapped_column(default=True)
     archetype: Mapped[str | None] = mapped_column(String(100), default=None)
     title: Mapped[str | None] = mapped_column(String(200), default=None)
@@ -149,6 +163,10 @@ class Character(Base):
     @property
     def organization_name(self) -> str | None:
         return self.organization.name if self.organization else None
+
+    @property
+    def display_name(self) -> str:
+        return format_display_name(self.name, self.first_name, self.last_name, self.real_name_known)
 
     @property
     def is_claimed(self) -> bool:

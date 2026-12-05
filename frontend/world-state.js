@@ -300,7 +300,7 @@ function openNpcModal(charId) {
   const raceProf  = [race, display].filter(Boolean).join(' | ');
   const org = char.organization_id ? orgStore[char.organization_id] : null;
 
-  document.getElementById('npcModalName').textContent = `Dossier // ${char.name}`;
+  document.getElementById('npcModalName').textContent = `Dossier // ${charName(char)}`;
   document.getElementById('npcModalBadge').innerHTML =
     raceProf ? `<span class="badge-race-prof">${esc(raceProf)}</span>` : '';
 
@@ -311,6 +311,7 @@ function openNpcModal(charId) {
 
   const contactSkills = (char.contact_skills || []);
   const isContact = contactStore.some(c => c.npc_id === charId);
+  const realNameLine = realNameRow(char, 'toggleDataReveal');
 
   // Background: shown in player-visible section when show_background=true; GM section otherwise
   const revealBtn = char.background
@@ -328,6 +329,7 @@ function openNpcModal(charId) {
   document.getElementById('npcModalBody').innerHTML = `
     ${orgLine}
     ${nationalityLine}
+    ${realNameLine}
     ${char.description ? `<div class="npc-modal-section"><div class="npc-modal-sec-lbl">Profile</div><div class="npc-modal-text">${esc(char.description)}</div></div>` : ''}
     ${playerBg}
     ${contactSkills.length && (isContact || isAdminMode()) ? `
@@ -397,30 +399,50 @@ async function requestCloseNpc() {
 
 // Generic boolean field reveal toggle -- pass any PATCH-able boolean field name.
 // Usage: toggleDataReveal(charId, 'show_background', currentBoolValue)
-async function toggleDataReveal(charId, field, currentState) {
-  await npcSaver.flush();
+// The real-name line on a dossier: only for viewers the server sent the real name to (the GM, the
+// runner's player, a contact's owning player -- or everyone once it's known). The GM and those
+// players can reveal or hide it; `toggleFn` is toggleDataReveal (NPC modal) or togglePcReveal.
+function realNameRow(char, toggleFn) {
+  const real = realName(char);
+  if (!real) return '';
+  const canToggle = isAdminMode() || (char.is_pc ? _myCharIds.has(char.id) : _myCharIds.has(char.origin_pc_id));
+  const btn = canToggle
+    ? `<button class="npc-reveal-btn" onclick="${toggleFn}(${char.id},'real_name_known',${!!char.real_name_known})">${char.real_name_known ? '⊙ Hide real name' : '◌ Reveal real name'}</button>`
+    : '';
+  const status = char.real_name_known ? '' : ' <span class="dim-label" style="display:inline">(hidden)</span>';
+  return `<div class="cc-org mb-12" style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+      <span><span class="cc-org-lbl">Real name</span><span class="cc-org-sep"> // </span><span style="color:var(--text)">${esc(real)}</span>${status}</span>${btn}
+    </div>`;
+}
+
+// Patch one reveal flag and adopt the server's copy of the record (its display_name follows a
+// real-name reveal).
+async function patchRevealFlag(charId, field, currentState) {
   const res = await apiFetch(`${API}/characters/${charId}`, {
     method: 'PATCH',
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({ [field]: !currentState })
   });
-  if (res.ok) {
-    if (charMapStore[charId]) charMapStore[charId][field] = !currentState;
+  if (!res.ok) return false;
+  const saved = await res.json().catch(() => null);
+  if (charMapStore[charId]) Object.assign(charMapStore[charId], saved && saved.id ? saved : { [field]: !currentState });
+  return true;
+}
+
+async function toggleDataReveal(charId, field, currentState) {
+  await npcSaver.flush();
+  if (await patchRevealFlag(charId, field, currentState)) {
     openNpcModal(charId);
+    if (field === 'real_name_known') loadAll();
   }
 }
 
 // Same as toggleDataReveal but refreshes the PC dossier modal instead of the NPC modal.
 async function togglePcReveal(charId, field, currentState) {
   await charEditSaver.flush();
-  const res = await apiFetch(`${API}/characters/${charId}`, {
-    method: 'PATCH',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({ [field]: !currentState })
-  });
-  if (res.ok) {
-    if (charMapStore[charId]) charMapStore[charId][field] = !currentState;
+  if (await patchRevealFlag(charId, field, currentState)) {
     openCharEditModal(charId);
+    if (field === 'real_name_known') loadAll();
   }
 }
 
@@ -562,7 +584,7 @@ function openNonNpcContactModal(contactId) {
 
   const ownerRows = (merged.owners || []).map(o => {
     const ownerChar = charMapStore[o.owner_id];
-    const name = ownerChar ? esc(ownerChar.name) : `#${o.owner_id}`;
+    const name = ownerChar ? esc(charName(ownerChar)) : `#${o.owner_id}`;
     return `<div class="promote-row">
       <span class="promote-runner">${name}</span>
       <span class="promote-meta promote-meta-loyalty">Loyalty ${o.loyalty || 0}</span>
@@ -670,7 +692,7 @@ function buildContactCard(merged, charMap, orgMap) {
 
   const ownerRows = (merged.owners || []).map(o => {
     const ownerChar = charMap[o.owner_id];
-    const name = ownerChar ? esc(ownerChar.name) : `#${o.owner_id}`;
+    const name = ownerChar ? esc(charName(ownerChar)) : `#${o.owner_id}`;
     return `
       <div class="cc-via-row">
         <span class="cc-via-name">${name}</span>
@@ -687,7 +709,7 @@ function buildContactCard(merged, charMap, orgMap) {
       ${toggleBtn}
       ${overlay}
       <div class="cc-head">
-        <div class="cc-name">${esc(merged.name)}</div>
+        <div class="cc-name">${esc(npc ? charName(npc) : merged.name)}</div>
       </div>
       ${raceProf ? `<div style="margin-bottom:6px"><span class="cc-race-prof">${esc(raceProf)}</span></div>` : ''}
       <div class="cc-org"><span class="cc-org-lbl">Affiliation</span><span class="cc-org-sep"> // </span>${orgDisplay}</div>
@@ -853,7 +875,7 @@ function buildCharCard(char, orgMap = {}) {
     <div class="${cardClass}" ${clickAttr}>
       ${toggleBtn}
       ${overlay}
-      <div class="ch-name">${esc(char.name)}</div>
+      <div class="ch-name">${esc(charName(char))}</div>
       ${char.is_pc
         ? `<div><span class="cc-race-prof ${archetypeClass(archetype)}${isAdminMode() ? ' badge-archetype-clickable' : ''}"${isAdminMode() ? ` onclick="event.stopPropagation();editCharArchetype(${char.id})" data-tip="Click to change archetype"` : ''}>${esc(raceProf || archetype || 'UNKNOWN')}${char.owner_name ? ` <span class="cc-owner" data-tip="Player">(${esc(char.owner_name)})</span>` : ''}</span></div>`
         : (raceProf ? `<div><span class="cc-race-prof">${esc(raceProf)}</span></div>` : '')}
@@ -936,7 +958,7 @@ function buildFactionRepSection(activePcs, repStore, myCharIds) {
       cards.push(`
         <div class="faction-pc-card">
           <div class="faction-pc-name" style="display:flex;justify-content:space-between;align-items:center">
-            <span>${esc(pc.name)}</span>
+            <span>${esc(charName(pc))}</span>
             <button class="btn btn-sm" style="color:var(--cyan);border-color:#0a2a3a"
               onclick="openStandingEditor(${pc.id})">Edit</button>
           </div>
@@ -956,7 +978,7 @@ function buildFactionRepSection(activePcs, repStore, myCharIds) {
         </div>`).join('');
       cards.push(`
         <div class="faction-pc-card">
-          <div class="faction-pc-name">${esc(pc.name)}</div>
+          <div class="faction-pc-name">${esc(charName(pc))}</div>
           ${rows}
         </div>`);
     }
@@ -978,10 +1000,10 @@ let _seOrgData  = [];   // [{org_id, org_name, standing_id, standing}]
 function openStandingEditor(charId) {
   pausePoll();
   const pc = charMapStore[charId];
-  const charName = pc ? pc.name : `Character #${charId}`;
+  const seName = pc ? charName(pc) : `Character #${charId}`;
   const standings = _standingsStore[charId] || [];
   _seCharId   = charId;
-  _seCharName = charName;
+  _seCharName = seName;
   // Merge existing standings with all active orgs
   const standingByOrg = {};
   for (const s of standings) standingByOrg[s.org_id] = s;
@@ -995,7 +1017,7 @@ function openStandingEditor(charId) {
       standing:   standingByOrg[o.id]?.standing ?? 0,
       saved:      standingByOrg[o.id]?.standing ?? 0,   // value on the server (auto-save diff)
     }));
-  document.getElementById('seTitle').textContent = `Faction Standings // ${charName}`;
+  document.getElementById('seTitle').textContent = `Faction Standings // ${seName}`;
   document.getElementById('sePcBadge').innerHTML = '';
   renderStandingEditor();
   document.getElementById('standingEditorOverlay').classList.add('open');
@@ -1984,6 +2006,9 @@ function openCharEditModal(charId) {
 
   // Populate common fields
   document.getElementById('ce-name').value             = char.name             || '';
+  document.getElementById('ce-first_name').value       = char.first_name       || '';
+  document.getElementById('ce-last_name').value        = char.last_name        || '';
+  document.getElementById('ce-real_name_known').checked = !!char.real_name_known;
   selectKeepingValue(document.getElementById('ce-race'), char.race || 'Human');
   document.getElementById('ce-gender').value           = char.gender            || '';
   document.getElementById('ce-age').value              = char.age               || '';
@@ -2008,7 +2033,7 @@ function openCharEditModal(charId) {
 
   if (char.is_pc) {
     // -- DOSSIER MODE (PC) -------------------------------------
-    document.getElementById('ceTitle').textContent = `Dossier // ${char.name}`;
+    document.getElementById('ceTitle').textContent = `Dossier // ${charName(char)}`;
     const ceRaceProf = [char.race, char.title || char.archetype].filter(Boolean).join(' | ');
     document.getElementById('ceBadge').innerHTML = ceRaceProf
       ? `<span class="cc-race-prof ${archetypeClass(char.archetype || '')}">${esc(ceRaceProf)}</span>` : '';
@@ -2042,6 +2067,7 @@ function openCharEditModal(charId) {
       : '';
     pcBody.innerHTML =
       `<div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-bottom:16px">${metaHtml}</div>` +
+      realNameRow(char, 'togglePcReveal') +
       (char.description ? `<div class="npc-modal-section"><div class="npc-modal-sec-lbl">Profile</div><div class="npc-modal-text">${esc(char.description)}</div></div>` : '') +
       ((adminMode || char.show_background) ? bgSection : '') +
       `<div class="npc-modal-gm-banner gm-only">// GM EYES ONLY //</div>` +
@@ -2057,7 +2083,7 @@ function openCharEditModal(charId) {
     // -- EDIT MODE (NPC) ---------------------------------------
     document.getElementById('pcDossierBody').style.display = 'none';
     document.getElementById('ceFormBody').style.display = '';
-    document.getElementById('ceTitle').textContent = `Edit // ${char.name}`;
+    document.getElementById('ceTitle').textContent = `Edit // ${charName(char)}`;
     document.getElementById('ceBadge').innerHTML = '';
     document.getElementById('ce-title-field').style.display = '';
     document.getElementById('ce-title').value = char.title || '';
@@ -2110,6 +2136,9 @@ function buildCharEditPayload() {
   const race = document.getElementById('ce-race').value;
   const payload = {
     name,
+    first_name:      document.getElementById('ce-first_name').value.trim() || null,
+    last_name:       document.getElementById('ce-last_name').value.trim() || null,
+    real_name_known: document.getElementById('ce-real_name_known').checked,
     title:           title || null,
     archetype:       arch || null,
     race:            race || null,
@@ -2140,7 +2169,9 @@ async function saveCharEdit() {
   });
   if (!res.ok) await apiThrow(res);
   // Keep the cached record current: the PC dossier re-renders from it (e.g. after a reveal toggle).
-  if (charMapStore[id]) Object.assign(charMapStore[id], payload);
+  // The server's copy carries the recomputed display_name after a real-name edit.
+  const saved = await res.json().catch(() => null);
+  if (charMapStore[id]) Object.assign(charMapStore[id], saved && saved.id ? saved : payload);
   _wsSaved = true;
 }
 const charEditSaver = wsSaver('charEditOverlay', 'charEditFoot', saveCharEdit, () => JSON.stringify(buildCharEditPayload()));

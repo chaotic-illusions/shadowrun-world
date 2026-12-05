@@ -33,3 +33,13 @@ def test_reaction_and_initiative_match_the_sheet():
                                 {"name": "Increased Reflexes", "rated": True, "lvl": 2}])
     f = build_fields(adept, [])
     assert f["Reaction"] == "8" and f["Initiative"] == "3D6"   # the greater of cyber and power, never both
+
+
+def test_real_name_comes_from_the_name_columns():
+    # The builder's old identity.name goes stale once the real name is edited on the Dossier.
+    stale = {"identity": {"name": "Bigsby Fletcher"}}
+    c = _char(name="Setter", first_name="Bixby", last_name="Fletcher", chargen_state=stale)
+    assert build_fields(c, [])["NAME"] == "Setter (Bixby Fletcher)"
+    # A record from before the columns still prints the builder's legal name.
+    assert build_fields(_char(name="Setter", chargen_state=stale), [])["NAME"] == "Setter (Bigsby Fletcher)"
+    assert build_fields(_char(name="Setter", first_name="Bruno"), [])["NAME"] == "Setter (Bruno)"

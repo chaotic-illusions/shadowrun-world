@@ -591,6 +591,16 @@ function fillAdventureDatalist() {
   dl.innerHTML = ADVENTURE_ORDER.map(n => `<option value="${esc(n)}"></option>`).join('');
 }
 
+// A character as every page names it: "First 'Alias' Last" once their real name is known, else the
+// alias. The server works it out (CharacterRead.display_name); older payloads fall back to .name.
+function charName(c) {
+  return (c && (c.display_name || c.name)) || '';
+}
+// A character's real name ("First Last"), or '' -- empty for anyone not allowed to see it yet.
+function realName(c) {
+  return [c && c.first_name, c && c.last_name].map(s => (s || '').trim()).filter(Boolean).join(' ');
+}
+
 // Copy of `items` sorted by .name, case-insensitive.
 function sortByName(items) {
   return items.slice().sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }));

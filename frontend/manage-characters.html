@@ -78,7 +78,7 @@
       <!-- Core -->
       <div class="grid2 mb-14">
         <div class="field">
-          <label>Name *</label>
+          <label>Name / Alias *</label>
           <input type="text" id="f-name" placeholder="Razor, Static..." maxlength="200">
         </div>
         <!-- Title: shown for NPCs; hidden for PCs (auto-filled from archetype) -->
@@ -98,6 +98,24 @@
                loadContactArchetypes() -- so it stays in lockstep with the chargen contact list.
                No free-text "Custom" option -- new archetypes go through Admin Control > Archetypes. -->
           <select id="f-archetype" onchange="onNpcArchetypeChange()"></select>
+        </div>
+      </div>
+      <!-- Real name: hidden from other players until "known"; then every page shows First 'Alias' Last. -->
+      <div class="grid3 mb-14">
+        <div class="field">
+          <label>Real First Name</label>
+          <input type="text" id="f-first_name" placeholder="Blank if none" maxlength="100">
+        </div>
+        <div class="field">
+          <label>Real Last Name</label>
+          <input type="text" id="f-last_name" maxlength="100">
+        </div>
+        <div class="field">
+          <label>Real Name Known</label>
+          <div class="toggle-wrap pt-6">
+            <label class="toggle"><input type="checkbox" id="f-real_name_known"><span class="tog-sl"></span></label>
+            <span class="tog-label" title="Known: shown everywhere as First 'Alias' Last. Hidden: only the GM and the owning player see it.">Shown to all</span>
+          </div>
         </div>
       </div>
       <div class="grid3 mb-14">
@@ -801,7 +819,13 @@ function toggleGroup(key) {
 
 // A roster entry: {ch, contact}. ch is the character record (null for a contact with no NPC
 // record); contact is the runner's link row (null for a PC, or a builder NPC with no link).
-function entryName(e) { return (e.ch ? e.ch.name : e.contact.name) || ''; }
+// As every page names them: "First 'Alias' Last" once the real name is known, else the alias.
+function entryName(e) { return charName(e.ch || e.contact); }
+// A real name the viewer may see (GM, owner) that is still hidden from other players, as a dim hint.
+function hiddenRealNameHint(c) {
+  return c && !c.real_name_known && realName(c)
+    ? ` <span class="dim-meta" title="Real name, hidden from other players">(${esc(realName(c))})</span>` : '';
+}
 
 function contactOrgName(k) { return allOrgs.find(o => o.id === k.organization_id)?.name || ''; }
 
@@ -833,7 +857,7 @@ function contactsOfRunner(pc, byId) {
 function entryTextMatch(q, e) {
   if (!q) return true;
   const hay = e.ch
-    ? [e.ch.name, e.ch.archetype, titleOrgCell(e.ch)]
+    ? [e.ch.name, realName(e.ch), e.ch.archetype, titleOrgCell(e.ch)]
     : [e.contact.name, e.contact.profession, contactOrgName(e.contact)];
   return hay.some(s => (s || '').toLowerCase().includes(q));
 }
@@ -880,10 +904,10 @@ function entryRow(e, kind, extraCell, groupKey, count, expanded) {
     const toggle = count
       ? ` class="mc-runner-name mc-toggle" onclick="toggleGroup('${groupKey}')" data-tip="${expanded ? 'Collapse' : 'Expand'} contacts"`
       : ' class="mc-runner-name"';
-    nameCell = `<td${toggle}>${caretSpan(count, expanded)}${esc(c.name)}`
+    nameCell = `<td${toggle}>${caretSpan(count, expanded)}${esc(charName(c))}${hiddenRealNameHint(c)}`
       + (count ? ` <span class="mc-count">(${count})</span>` : '') + '</td>';
   } else {
-    nameCell = `<td class="${kind === 'contact' ? 'mc-contact-name' : 'text-bright'}">${esc(entryName(e))}</td>`;
+    nameCell = `<td class="${kind === 'contact' ? 'mc-contact-name' : 'text-bright'}">${esc(entryName(e))}${hiddenRealNameHint(c)}</td>`;
   }
   return `
           <tr class="mc-${kind}-row${inactive}">
@@ -953,7 +977,7 @@ function applyFilter() {
     const entries = [];
     groups.forEach(g => g.contacts.forEach(e => {
       if (!ownersOf.has(keyOf(e))) { ownersOf.set(keyOf(e), []); entries.push(e); }
-      ownersOf.get(keyOf(e)).push(g.pc.ch.name);
+      ownersOf.get(keyOf(e)).push(charName(g.pc.ch));
     }));
     if (isAdminMode()) {
       allChars.forEach(c => {
@@ -1024,12 +1048,15 @@ function openModal(id, fresh = false) {
   isNewRecord = !!fresh;
   const ch = id ? allChars.find(c => c.id === id) : null;
   const isPC = ch ? (ch.is_pc !== false) : false;   // create path is NPC-only; PCs are built in the character-builder
-  document.getElementById('modalTitle').textContent = ch ? `Edit: ${ch.name}` : 'New NPC';
+  document.getElementById('modalTitle').textContent = ch ? `Edit: ${charName(ch)}` : 'New NPC';
   document.getElementById('deleteBtn').style.display = (ch && isAdminMode()) ? '' : 'none';
   document.getElementById('unclaimBtn').style.display = (ch?.is_pc && ch?.is_claimed && isAdminMode()) ? '' : 'none';
   document.getElementById('modalAlert').className = 'alert';
 
   document.getElementById('f-name').value          = ch?.name || '';
+  document.getElementById('f-first_name').value    = ch?.first_name || '';
+  document.getElementById('f-last_name').value     = ch?.last_name || '';
+  document.getElementById('f-real_name_known').checked = !!ch?.real_name_known;
   // Chargen-made contacts arrive with an archetype but no Title (which NPCs require) -- start
   // from the archetype rather than make the player retype it.
   document.getElementById('f-title').value         = ch?.title || (ch && !ch.is_pc ? ch.archetype || '' : '');
@@ -1198,10 +1225,16 @@ function buildCharPayload() {
   }
   const effectiveTitle = isPC ? (archetypeVal || null) : (title || null);
   const editingChar = editingId ? allChars.find(c => c.id === editingId) : null;
+  const realNameFields = {
+    first_name:      document.getElementById('f-first_name').value.trim() || null,
+    last_name:       document.getElementById('f-last_name').value.trim() || null,
+    real_name_known: document.getElementById('f-real_name_known').checked,
+  };
   const payload = isPlayerContact(editingChar)
     // Player editing a contact their runner made -- its profile only (_PLAYER_CONTACT_FIELDS)
     ? {
         name,
+        ...realNameFields,
         title:          effectiveTitle,
         archetype:      archetypeVal,
         race:           document.getElementById('f-race').value || 'Human',
@@ -1222,6 +1255,7 @@ function buildCharPayload() {
     // Player editing their own PC -- only send fields they're allowed to modify
     ? {
         name,
+        ...realNameFields,
         title:       effectiveTitle,
         archetype:   archetypeVal,
         race:        document.getElementById('f-race').value || 'Human',
@@ -1236,7 +1270,8 @@ function buildCharPayload() {
     // Admin -- full payload
     : {
         name,
-      title:           effectiveTitle,
+        ...realNameFields,
+        title:           effectiveTitle,
         archetype:       archetypeVal,
         race:            document.getElementById('f-race').value || 'Human',
         gender:          document.getElementById('f-gender').value.trim() || null,
@@ -1332,7 +1367,7 @@ async function saveChar() {
   if (saved && saved.id) {
     const k = allChars.findIndex(c => c.id === saved.id);
     if (k >= 0) allChars[k] = saved;
-    document.getElementById('modalTitle').textContent = `Edit: ${saved.name}`;
+    document.getElementById('modalTitle').textContent = `Edit: ${charName(saved)}`;
   }
 
   const repPayload = (isPC && isAdminMode()) ? buildRepPayload() : null;

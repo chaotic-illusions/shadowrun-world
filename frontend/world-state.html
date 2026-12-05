@@ -392,8 +392,18 @@
       <div id="pcDossierBody" style="display:none"></div>
       <div id="ceFormBody">
         <div class="grid2 mb-14">
-          <div class="field"><label>Name *</label><input type="text" id="ce-name" placeholder="Street name..."></div>
+          <div class="field"><label>Name / Alias *</label><input type="text" id="ce-name" placeholder="Street name..."></div>
           <div class="field" id="ce-title-field"><label>Title *</label><input type="text" id="ce-title" placeholder="Yakuza Underboss, Corporate Decker..."></div>
+        </div>
+        <div class="grid3 mb-14">
+          <div class="field"><label>Real First Name</label><input type="text" id="ce-first_name" maxlength="100" placeholder="Blank if none"></div>
+          <div class="field"><label>Real Last Name</label><input type="text" id="ce-last_name" maxlength="100"></div>
+          <div class="field"><label>Real Name Known</label>
+            <div class="toggle-wrap pt-6">
+              <label class="toggle"><input type="checkbox" id="ce-real_name_known"><span class="tog-sl"></span></label>
+              <span class="tog-label" title="Known: shown everywhere as First 'Alias' Last. Hidden: only the GM and the owning player see it.">Shown to all</span>
+            </div>
+          </div>
         </div>
         <div class="grid2 mb-14">
           <div class="field"><label>Archetype</label>

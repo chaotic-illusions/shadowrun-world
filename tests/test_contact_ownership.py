@@ -220,6 +220,7 @@ def test_everything_a_player_may_write_is_shown_back_to_them(tmp_path):
             char = await db.get(Character, cid)
             char.description, char.background, char.notes = "desc", "bg", "notes"
             char.title, char.nationality, char.gender, char.age = "title", "UCAS", "M", 40
+            char.first_name, char.last_name = "First", "Last"   # real name, still hidden
         (await db.get(Character, ids.chopper)).organization_id = org.id
         await db.commit()
         admin = _ctx(None, admin=True)

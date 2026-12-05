@@ -18385,6 +18385,9 @@
   "characters": [
     {
       "name": "Maria Mercurial",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": "Rock Star",
       "title": "Novastar",
@@ -18449,6 +18452,9 @@
     },
     {
       "name": "Perianwyr",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": "Dragon",
       "title": "Morgan's Partner",
@@ -18509,6 +18515,9 @@
     },
     {
       "name": "Sally Tsung",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": "Street Mage",
       "title": "Street mage (the equalizer)",
@@ -18572,6 +18581,9 @@
     },
     {
       "name": "Blackwing",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": "Hitman",
       "title": "Elven Assassin",
@@ -18632,6 +18644,9 @@
     },
     {
       "name": "Arleesh",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": "Great Dragon",
       "title": "Great Serpent",
@@ -18695,6 +18710,9 @@
     },
     {
       "name": "Karl Brackhaven",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": "Policlub Leader",
       "title": "Humanis Chapter President",
@@ -18759,6 +18777,9 @@
     },
     {
       "name": "Eliohann",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": "Western Dragon",
       "title": "Western Dragon",
@@ -18822,6 +18843,9 @@
     },
     {
       "name": "Coyote",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": "Rocker",
       "title": "Bassist, The Elementals",
@@ -18885,6 +18909,9 @@
     },
     {
       "name": "Jetblack",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": "Rock Star / Vampire",
       "title": "Nightstalker Boss",
@@ -18948,6 +18975,9 @@
     },
     {
       "name": "Sting",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": "Gang Boss",
       "title": "Leader of the Ancients",
@@ -19011,6 +19041,9 @@
     },
     {
       "name": "Hanzo Shotozumi",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": "Crime Boss",
       "title": "Oyabun, Dungeness Crab Clan",
@@ -19071,6 +19104,9 @@
     },
     {
       "name": "Harlequin",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": "Immortal Elf (hermetic Initiate)",
       "title": "Great Game Challenger",
@@ -19131,6 +19167,9 @@
     },
     {
       "name": "Ehran the Scribe",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": "Immortal Elf (hermetic Initiate)",
       "title": "Author and Social Theorist",
@@ -19196,6 +19235,9 @@
     },
     {
       "name": "Mike",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": "Fixer",
       "title": "Fixer",
@@ -19256,6 +19298,9 @@
     },
     {
       "name": "Arthur Vogel",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": "Politician",
       "title": "Presidential Candidate",
@@ -19316,6 +19361,9 @@
     },
     {
       "name": "Dunkelzahn",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": "Great Dragon",
       "title": "Presidential Candidate",
@@ -19376,6 +19424,9 @@
     },
     {
       "name": "Damien Knight",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": "Corporate Advisor",
       "title": "Dunkelzahn's Advisor",
@@ -19439,6 +19490,9 @@
     },
     {
       "name": "Nadja Daviar",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": "Political Aide",
       "title": "Dunkelzahn's Interpreter",
@@ -19499,6 +19553,9 @@
     },
     {
       "name": "Masaru",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": "Great Dragon",
       "title": "Great Eastern Dragon",
@@ -19559,6 +19616,9 @@
     },
     {
       "name": "Dodger",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": "Otaku",
       "title": "Independent decker/otaku",
@@ -19626,6 +19686,9 @@
     },
     {
       "name": "FastJack",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": "Decker (legendary)",
       "title": "Independent Decker",
@@ -19689,6 +19752,9 @@
     },
     {
       "name": "Captain Chaos",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": "Fixer/Sysop",
       "title": "Sysop, Shadowland Seattle",
@@ -19754,6 +19820,9 @@
     },
     {
       "name": "Pax",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": "Otaku (cult leader)",
       "title": "Leader of the Whites",
@@ -19817,6 +19886,9 @@
     },
     {
       "name": "Sherman Huang",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": "Corporate Executive",
       "title": "Renraku America President",
@@ -19880,6 +19952,9 @@
     },
     {
       "name": "Samantha Villiers",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": "Corporate Executive",
       "title": "Fuchi Representative",
@@ -19943,6 +20018,9 @@
     },
     {
       "name": "Leonardo",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": "Decker (legendary)",
       "title": "Independent Decker",
@@ -20003,6 +20081,9 @@
     },
     {
       "name": "Richard Villiers",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": "Corporate Executive",
       "title": "Novatech President/CEO",
@@ -20068,6 +20149,9 @@
     },
     {
       "name": "Miles Lanier",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": "Corporate Executive",
       "title": "Novatech Security Director",
@@ -20131,6 +20215,9 @@
     },
     {
       "name": "Tadashi Shiawase",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": "Corporate Executive",
       "title": "Shiawase President/CEO",
@@ -20193,6 +20280,9 @@
     },
     {
       "name": "Lucien Cross",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": "Corporate Executive",
       "title": "Cross Applied Tech CEO",
@@ -20253,6 +20343,9 @@
     },
     {
       "name": "Leonard Aurelius",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": "Corporate Executive",
       "title": "Cross Applied Board Member",
@@ -20316,6 +20409,9 @@
     },
     {
       "name": "Buttercup",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": "Free Spirit",
       "title": "Yamatetsu Shareholder",
@@ -20380,6 +20476,9 @@
     },
     {
       "name": "Wu Lung-Wai",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": "Corporate Executive",
       "title": "President/CEO, Wuxing, Inc.",
@@ -20440,6 +20539,9 @@
     },
     {
       "name": "Jessica Sirianni",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": "Corporate Executive",
       "title": "Federated Boeing CEO",
@@ -20500,6 +20602,9 @@
     },
     {
       "name": "Lofwyr",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": "Great Dragon",
       "title": "Saeder-Krupp CEO",
@@ -20564,6 +20669,9 @@
     },
     {
       "name": "Rowena O'Malley",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": "Mafia Princess / Negotiator",
       "title": "Finnigan Family Heir",
@@ -20624,6 +20732,9 @@
     },
     {
       "name": "Lickety-Splits",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": "Fixer",
       "title": "Mr. Johnson",
@@ -20687,6 +20798,9 @@
     },
     {
       "name": "Hestaby",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": "Great Dragon",
       "title": "Great Western Dragon",
@@ -20751,6 +20865,9 @@
     },
     {
       "name": "Ghostwalker",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": "Great Dragon",
       "title": "Great Western Dragon",
@@ -20811,6 +20928,9 @@
     },
     {
       "name": "Hualpa",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": "Great Dragon",
       "title": "Great Feathered Serpent",
@@ -20871,6 +20991,9 @@
     },
     {
       "name": "Rhonabwy",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": "Great Dragon",
       "title": "Great Western Dragon",
@@ -20938,6 +21061,9 @@
     },
     {
       "name": "Celedyr",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": "Great Dragon",
       "title": "Great Western Dragon",
@@ -21004,6 +21130,9 @@
     },
     {
       "name": "Mujaji",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": "Great Dragon",
       "title": "Great Feathered Serpent",
@@ -21064,6 +21193,9 @@
     },
     {
       "name": "Ronin (Michael Bishop)",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": "Otaku",
       "title": "Founder of Overwatch",
@@ -21127,6 +21259,9 @@
     },
     {
       "name": "Anatoly Kirilenko",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": "Corporate Executive",
       "title": "Yamatetsu CEO",
@@ -21190,6 +21325,9 @@
     },
     {
       "name": "Saint James",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": "Fixer",
       "title": "Independent Fixer",
@@ -21257,6 +21395,9 @@
     },
     {
       "name": "Domingo Ramos",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": "Corporate Executive",
       "title": "Aztechnology Employee",
@@ -21319,6 +21460,9 @@
     },
     {
       "name": "Chuck",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": null,
       "title": null,
@@ -21383,6 +21527,9 @@
     },
     {
       "name": "The Chromed Accountant",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": null,
       "title": "Financial Info Broker",
@@ -21447,6 +21594,9 @@
     },
     {
       "name": "Toshiro Mitsuhama",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": null,
       "title": "MCT President/CEO",
@@ -21511,6 +21661,9 @@
     },
     {
       "name": "Samba Oi",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": null,
       "title": "MCT Chairman",
@@ -21575,6 +21728,9 @@
     },
     {
       "name": "Inazo Aneki",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": null,
       "title": "Renraku President/CEO",
@@ -21639,6 +21795,9 @@
     },
     {
       "name": "Sadato Shiawase",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": null,
       "title": "Shiawase Chairman",
@@ -21703,6 +21862,9 @@
     },
     {
       "name": "Adolphe III",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": null,
       "title": "Grand Duke",
@@ -21767,6 +21929,9 @@
     },
     {
       "name": "Berthold I",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": null,
       "title": "King of the Black Forest",
@@ -21831,6 +21996,9 @@
     },
     {
       "name": "Jaromar Greif",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": null,
       "title": "Duke of Pomorya",
@@ -21895,6 +22063,9 @@
     },
     {
       "name": "Shiva",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": null,
       "title": "Nexus Master Sysop",
@@ -21959,6 +22130,9 @@
     },
     {
       "name": "Bash",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": null,
       "title": "Influential Nexus sysop",
@@ -22023,6 +22197,9 @@
     },
     {
       "name": "Cap'n Kluge",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": null,
       "title": "Nexus Decker",
@@ -22087,6 +22264,9 @@
     },
     {
       "name": "Nahid Mostafavi",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": null,
       "title": "Nexus Sysop",
@@ -22151,6 +22331,9 @@
     },
     {
       "name": "Bianca Cuthbertson",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": null,
       "title": "CAS Sector manager",
@@ -22215,6 +22398,9 @@
     },
     {
       "name": "Juanita Iglala",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": null,
       "title": "Pueblo Sector Board Chair",
@@ -22279,6 +22465,9 @@
     },
     {
       "name": "Samuel Clemens Waybridge",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": null,
       "title": "UCAS Sector commissioner",
@@ -22343,6 +22532,9 @@
     },
     {
       "name": "Henequen",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": null,
       "title": "Trader",
@@ -22407,6 +22599,9 @@
     },
     {
       "name": "Clayton Wilson",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": null,
       "title": "Founder, Former CEO",
@@ -22471,6 +22666,9 @@
     },
     {
       "name": "James Wilson",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": null,
       "title": "Chief Executive",
@@ -22535,6 +22733,9 @@
     },
     {
       "name": "Theodore W. D. Winslow",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": null,
       "title": "Chief Executive",
@@ -22599,6 +22800,9 @@
     },
     {
       "name": "McBean",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": null,
       "title": "Political Journalist",
@@ -22663,6 +22867,9 @@
     },
     {
       "name": "Madeleine Muller",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": null,
       "title": "Corporate Investigator",
@@ -22727,6 +22934,9 @@
     },
     {
       "name": "Roz Nuaru",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": null,
       "title": "Magical Historian",
@@ -22791,6 +23001,9 @@
     },
     {
       "name": "Kung Soo",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": null,
       "title": "London criminal patron",
@@ -22855,6 +23068,9 @@
     },
     {
       "name": "Thomas Roxborough",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": null,
       "title": "Aztechnology Director",
@@ -22919,6 +23135,9 @@
     },
     {
       "name": "Ivar J. Lindstrom",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": null,
       "title": "Governor of Seattle",
@@ -22983,6 +23202,9 @@
     },
     {
       "name": "Marilyn Schultz",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": null,
       "title": "Governor of Seattle",
@@ -23047,6 +23269,9 @@
     },
     {
       "name": "William Loudon",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": null,
       "title": "Head of Lone Star Seattle",
@@ -23111,6 +23336,9 @@
     },
     {
       "name": "Kenneth Brackhaven",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": null,
       "title": "Executive and Politician",
@@ -23175,6 +23403,9 @@
     },
     {
       "name": "Crystal / Maria Dancer",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": null,
       "title": "Nexus Data Organizer",
@@ -23239,6 +23470,9 @@
     },
     {
       "name": "Oni",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": null,
       "title": "Mosaic Security Chief",
@@ -23303,6 +23537,9 @@
     },
     {
       "name": "The Smiling Bandit",
+      "first_name": null,
+      "last_name": null,
+      "real_name_known": false,
       "is_pc": false,
       "archetype": null,
       "title": "Scientific data broker",

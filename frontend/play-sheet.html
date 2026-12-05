@@ -362,7 +362,7 @@
             <div>
               <div class="ps-fgrid fg-3 mb-8">
                 <div class="ps-field"><span class="field-label">Alias</span><div class="ps-ro" id="idAlias">-</div></div>
-                <div class="ps-field"><span class="field-label">Legal Name</span><div class="ps-ro" id="idLegal">-</div></div>
+                <div class="ps-field"><span class="field-label">Real Name</span><div class="ps-ro" id="idLegal">-</div></div>
                 <div class="ps-field"><span class="field-label">Archetype</span><div class="ps-ro" id="idArchetype">-</div></div>
               </div>
               <div class="ps-fgrid fg-3 mb-8">
@@ -878,8 +878,12 @@ function renderHeader(){
 // ---------------------------------------------------------------- identity
 function renderIdentity(){
   $('#idAlias').textContent = CHAR.name || '—';
-  const legal = (CHAR.chargen_state && CHAR.chargen_state.identity && CHAR.chargen_state.identity.name) || '';
-  $('#idLegal').textContent = legal || '—';
+  // The real name: sent to the GM and this runner's player, and to everyone once it's known.
+  const legal = realName(CHAR);
+  $('#idLegal').textContent = legal ? legal + (CHAR.real_name_known ? '' : ' (hidden)') : '—';
+  $('#idLegal').title = legal ? (CHAR.real_name_known
+    ? `Known: shown everywhere as ${charName(CHAR)}`
+    : 'Hidden: only you and the GM see it. Manage to reveal it.') : '';
   $('#idArchetype').textContent = CHAR.archetype || '—';
   $('#idRace').textContent = CHAR.race || '—';
   $('#idSex').textContent = CHAR.gender || '—';
@@ -1943,9 +1947,10 @@ function renderContacts(){
       : `<span class="${cls}">${esc(tag)}</span>`;
     // A person contact has a Known Persons profile (its NPC) -- link straight to it for whoever can
     // edit this sheet (the runner's owner may edit the contacts their runner made, and the GM all).
+    const shown = charName(c);   // the contact API's display_name: First 'Alias' Last once known
     const name = (CAN_EDIT && c.npc_id)
-      ? `<a class="info-link" href="manage-characters.html?edit=${encodeURIComponent(c.npc_id)}" title="Open ${esc(c.name)}'s profile in Known Persons">${esc(c.name)}</a>`
-      : esc(c.name);
+      ? `<a class="info-link" href="manage-characters.html?edit=${encodeURIComponent(c.npc_id)}" title="Open ${esc(shown)}'s profile in Known Persons">${esc(shown)}</a>`
+      : esc(shown);
     return `<div class="ps-stat-row"><span class="k">${name}${c.profession ? ' &mdash; '+esc(c.profession) : ''}</span>${tagHtml}</div>`;
   }).join('');
   $$('[data-contact-toggle]').forEach(b => b.onclick = () => toggleContactType(Number(b.dataset.contactToggle)));
@@ -2332,11 +2337,20 @@ function closeModal(){ $('#editOverlay').classList.remove('open'); }
 function openManageIdentity(){
   draft = { archetype: CHAR.archetype||'', race: CHAR.race||'', gender: CHAR.gender||'', age: CHAR.age||0, lifestyle_level: CHAR.lifestyle_level };
   openModal('identity', '// Manage Identity');
+  const realNameHtml = `
+    <div class="grid3">
+      <div class="field"><label>Real First Name</label><input type="text" id="mgFirstName" maxlength="100" value="${esc(CHAR.first_name||'')}"></div>
+      <div class="field"><label>Real Last Name</label><input type="text" id="mgLastName" maxlength="100" value="${esc(CHAR.last_name||'')}"></div>
+      <div class="field"><label>Real Name</label>
+        <label class="dim-meta" style="display:flex;align-items:center;gap:6px;padding-top:8px;"
+          title="Known: shown everywhere as First 'Alias' Last. Hidden: only you and the GM see it.">
+          <input type="checkbox" id="mgRealKnown" ${CHAR.real_name_known?'checked':''}> Known to everyone</label></div>
+    </div>`;
   // Same picker as the builder and the GM's Characters editor: an official archetype, or
   // "Custom..." for free text (shared.js RUNNER_ARCHETYPES).
   const arch = draft.archetype, named = RUNNER_ARCHETYPES.includes(arch);
   const archSel = arch ? (named ? arch : 'Custom') : '';
-  $('#modalBody').innerHTML = `
+  $('#modalBody').innerHTML = realNameHtml + `
     <div class="grid3">
       <div class="field"><label>Archetype</label>
         <select id="mgArchetype">
@@ -3295,6 +3309,9 @@ async function commitModal(){
   if (currentModalMode === 'identity'){
     const archPick = $('#mgArchetype').value;
     await patchChar({
+      first_name: $('#mgFirstName').value.trim() || null,
+      last_name: $('#mgLastName').value.trim() || null,
+      real_name_known: $('#mgRealKnown').checked,
       archetype: (archPick === 'Custom' ? $('#mgArchetypeCustom').value.trim() : archPick) || null,
       // Race is read-only here (it's the metatype -- a builder choice), so it's never sent.
       gender: $('#mgSex').value.trim(),

@@ -22,7 +22,7 @@ from app.schemas.character import (
     CharacterCreate, CharacterUpdate, CharacterRead, CharacterSummary, DossierCommit, DossierRebuild,
     ChargenStateRead, CharacterOwnerAssign, KarmaAward, KarmaDonation,
 )
-from app.routers.contacts import contact_type_for_loyalty, serialize_contact, visible_contacts
+from app.routers.contacts import contact_type_for_loyalty, npc_display_names, serialize_contact, visible_contacts
 from app.schemas.contact import ContactRead
 from app.schemas.deck_builder_state import DeckBuilderStateRead, DeckBuilderStateUpdate
 from app.schemas.reputation import ReputationRead
@@ -39,8 +39,8 @@ router = APIRouter()
 # see _PLAYER_WRITABLE_FIELDS below -- a plain create must never be able to hand a fresh PC max
 # nuyen/essence/attributes/Delta-grade gear the way an existing character's post-chargen PATCH can.
 _PLAYER_IDENTITY_FIELDS = {
-    "name", "archetype", "title", "race", "nationality", "gender",
-    "age", "description", "background", "notes", "is_active",
+    "name", "first_name", "last_name", "real_name_known", "archetype", "title", "race", "nationality",
+    "gender", "age", "description", "background", "notes", "is_active",
 }
 
 _PLAYER_WRITABLE_FIELDS = _PLAYER_IDENTITY_FIELDS | {
@@ -214,7 +214,7 @@ async def _owns_contact_npc(db: AsyncSession, char: Character, ctx: dict) -> boo
 # What a player may change on a contact NPC they own: its profile and affiliation. Connection,
 # runner links, activity, source adventure, stats and GM notes stay admin-only.
 _PLAYER_CONTACT_FIELDS = {
-    "name", "title", "archetype", "race", "nationality", "gender", "age",
+    "name", "first_name", "last_name", "real_name_known", "title", "archetype", "race", "nationality", "gender", "age",
     "description", "background", "contact_skills", "organization_id", "is_independent",
 }
 
@@ -230,6 +230,10 @@ def _serialize_character(char: Character, ctx: dict, contact_owner: bool = False
     pc_owner = char.is_pc and _owns(char, ctx)
     if not pc_owner:
         data["notes"] = None
+    # The real name: the GM, the runner's player and a contact's owning player always see it;
+    # everyone else only once it's known.
+    if not char.real_name_known and not contact_owner and not pc_owner:
+        data["first_name"] = data["last_name"] = None
     # Same for the background a player writes for their own PC -- hiding it from them made the
     # edit form reload empty, and the next save wrote that blank back over the stored text.
     if not data.get("show_background") and not contact_owner and not pc_owner:
@@ -1227,7 +1231,9 @@ async def get_character_contacts(
     if not char.is_pc and char.is_active is False and not _is_privileged_view(ctx):
         raise HTTPException(status_code=404, detail="Character not found")
     # Same concealment and GM-note redaction as GET /contacts/.
-    return [serialize_contact(c, ctx) for c in await visible_contacts(db, char.contacts, ctx)]
+    contacts = await visible_contacts(db, char.contacts, ctx)
+    names = await npc_display_names(db, contacts)
+    return [serialize_contact(c, ctx, names) for c in contacts]
 
 
 @router.get("/{character_id}/reputation", response_model=ReputationRead | None)
