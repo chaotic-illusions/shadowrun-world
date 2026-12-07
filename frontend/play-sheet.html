@@ -1371,7 +1371,7 @@ function openAttrLosses(){
   $('#modalBody').innerHTML = `
     <p class="dim-meta mb-16">SR2 p.113, Deadly Wounds and Permanent Damage: a point lost this way comes off the
       attribute and lowers its racial maximum by 1, so Good Karma can't buy it back. Cyberware can still replace it.
-      Reaction comes off the derived rating.</p>
+      Reaction comes off the derived rating. The player sees the reason.</p>
     ${losses.length ? `<div class="ps-stat-list mb-16">${losses.map(x => `<div class="ps-stat-row">
       <span class="k">${LOSS_ATTRS[x.attr] || esc(x.attr)} &minus;1 <span class="text-dim">${esc(x.reason)} (${esc(x.recorded || '')})</span></span>
       <button type="button" class="btn btn-ghost btn-sm" data-undo-loss="${esc(x.id)}" title="Recorded by mistake: put the point back">Undo</button></div>`).join('')}</div>` : ''}
