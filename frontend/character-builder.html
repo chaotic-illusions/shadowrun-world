@@ -497,7 +497,11 @@ function startKarmaPool() {
   const key = meta ? "startKarmaPoolMetahuman" : "startKarmaPool";
   return (CHARGEN && CHARGEN[key] != null) ? CHARGEN[key] : (meta ? 2 : 1);
 }
-function naturalAttr(a) { return state.base[a] + ((metatype().mods||{})[a] || 0); }
+function naturalAttr(a) { return state.base[a] + ((metatype().mods||{})[a] || 0) - editLoss(a); }
+// Re-editing a finished runner: points of `a` the GM recorded as lost for good (SR2 p.113,
+// attribute_losses). They happened after chargen, so the chargen caps and point-buy ignore them,
+// but every rating the save writes stays without them.
+function editLoss(a) { return EDIT ? ((EDIT.char && EDIT.char.attribute_losses) || []).filter(x => x.attr === a).length : 0; }
 // SR2 p.45: the final (post-racial) rating can't be below 1, so a -2 mod needs a base of 3.
 // Those points are spent normally.
 function attrMinBase(a) { return Math.max(1, 1 - ((metatype().mods||{})[a] || 0)); }
@@ -875,7 +879,7 @@ function powerCost(p) {
 }
 function ppSpent() { return state.powers.reduce((s,p) => s + powerCost(p), 0); }
 // Cyber/bio and adept-power Reaction / Initiative bonuses don't add up: the greater counts.
-function reaction() { return Math.floor((finalAttr("quickness") + finalAttr("intelligence")) / 2) + reflexBonus(augAttr("reaction", isRiggingOnlyAug), powerMod("reaction")); }
+function reaction() { return Math.max(1, Math.floor((finalAttr("quickness") + finalAttr("intelligence")) / 2) - editLoss("reaction")) + reflexBonus(augAttr("reaction", isRiggingOnlyAug), powerMod("reaction")); }
 function initDice() { return 1 + reflexBonus(augAttr("initDice", isRiggingOnlyAug), powerMod("initDice")); }
 function combatPool() { return combatPoolFormula(finalAttr("quickness"), finalAttr("intelligence"), finalAttr("willpower"), poolBonus("combat")); }
 // Dice-pool bonuses from installed cyber/bio: Encephalon/Cerebral Booster -> task, Math SPU -> hack,
@@ -902,7 +906,7 @@ function hasSorcery() { return (state.skills || []).some(s => s.name === "Sorcer
 function hackingPool() { const m = deckMpcp(); return m ? hackingPoolFormula(finalAttr("intelligence"), m, poolBonus("hack")) : null; }  // needs a cyberdeck; Math SPU (Shadowtech) adds half-rating to the pool
 // Rigging Reaction: the base (Q+I)/2 from the attributes as they stand, before any Reaction bonus --
 // cyber/bio and adept reflex boosts don't apply while rigging, only the VCR's (house ruling 2026-11-22).
-function rigReaction() { return Math.floor((finalAttr("quickness") + finalAttr("intelligence")) / 2); }
+function rigReaction() { return Math.max(1, Math.floor((finalAttr("quickness") + finalAttr("intelligence")) / 2) - editLoss("reaction")); }
 function controlPool() { const v = vcrLevel(); return v ? controlPoolFormula(rigReaction(), v) : null; }                                                             // needs a VCR (Control Pool = rigging Reaction, RIG2 p.261)
 function astralPool() { return state.magicType === "Full Mage" ? astralPoolFormula(finalAttr("intelligence"), finalAttr("willpower"), finalAttr("charisma")) : null; }  // needs astral projection
 function spellPool() { return hasSorcery() ? spellPoolFormula(finalAttr("intelligence"), finalAttr("willpower"), magicRating()) : null; }  // needs Sorcery
@@ -1054,6 +1058,7 @@ function stepAttributes() {
     const mt = metatype();
     const mod = (mt.mods||{})[a] || 0;
     const max = (mt.max||{})[a] || 6;
+    const shownMax = max - editLoss(a);   // a point lost for good lowers the racial maximum too
     const fin = finalAttr(a);
     return `<div class="cbx-attr">
       <label>${ALABEL[a]}</label>
@@ -1061,8 +1066,8 @@ function stepAttributes() {
         <span class="cbx-attr__base">${state.base[a]}</span>
         <button type="button" class="cbx-step-btn" data-attr="${a}" data-d="1" ${atCap||state.base[a]>=max?"disabled":""}>+</button></span>
       <span class="cbx-attr__mod">${mod>0?"+":""}${mod||0}</span>
-      <span class="cbx-attr__final ${fin>max?"is-over":""}">${fin}</span>
-      <span class="cbx-attr__max">/ ${max}</span></div>`;
+      <span class="cbx-attr__final ${fin>shownMax?"is-over":""}">${fin}</span>
+      <span class="cbx-attr__max"${editLoss(a) ? ` title="Racial maximum ${max}, less ${editLoss(a)} lost for good (SR2 p.113)"` : ""}>/ ${shownMax}</span></div>`;
   }).join("");
   return `<p class="cbx-p">Distribute <strong>${attrBudget()}</strong> points (priority ${state.prio.attributes||"--"}) across your
     six attributes; each starts at a mandatory <strong>1</strong>. Racial modifiers and maximums are shown. <span class="cbx-cite">(SR2 p.45)</span></p>

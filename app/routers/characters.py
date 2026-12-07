@@ -3,6 +3,7 @@ import math
 import os
 import re
 import uuid
+from datetime import datetime, timezone
 
 import aiofiles
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, UploadFile, File
@@ -20,7 +21,7 @@ from app.models.organization import Organization
 from app.models.reputation import Reputation
 from app.schemas.character import (
     CharacterCreate, CharacterUpdate, CharacterRead, CharacterSummary, DossierCommit, DossierRebuild,
-    ChargenStateRead, CharacterOwnerAssign, KarmaAward, KarmaDonation,
+    AttributeLossCreate, ChargenStateRead, CharacterOwnerAssign, KarmaAward, KarmaDonation,
 )
 from app.routers.contacts import contact_type_for_loyalty, npc_display_names, serialize_contact, visible_contacts
 from app.schemas.contact import ContactRead
@@ -157,6 +158,8 @@ def _validate_hard_gear_caps(char: Character, submitted: dict) -> None:
     chargen_state = submitted.get("chargen_state", char.chargen_state) or {}
     base_body = _karma_base_attr(chargen_state, "body")
     if base_body is not None:
+        # A Body point lost for good (SR2 p.113) is gone from the capacity too.
+        base_body -= sum(1 for x in (char.attribute_losses or []) if x.get("attr") == "body")
         body_used = _body_index_used(gear)
         if body_used > float(base_body) + 1e-6:
             raise HTTPException(
@@ -1133,6 +1136,64 @@ async def award_karma(
     await db.commit()
     await db.refresh(char)
     return _serialize_character(char, ctx)
+
+
+async def _write_attribute_losses(db: AsyncSession, char: Character, losses: list, column_delta: dict) -> None:
+    """Store the rebuilt loss list and move the attribute column(s) in one guarded UPDATE: a
+    concurrent save of this character (version changed) makes it a 409 instead of a lost write."""
+    values = {"attribute_losses": losses, "version": Character.version + 1}
+    for attr, delta in column_delta.items():
+        values[attr] = getattr(Character, attr) + delta
+    result = await db.execute(
+        sql_update(Character).where(Character.id == char.id, Character.version == char.version).values(**values)
+    )
+    if result.rowcount != 1:
+        await db.rollback()
+        raise HTTPException(status_code=409, detail="This character changed in the meantime; reload and try again.")
+    await db.commit()
+
+
+@router.post("/{character_id}/attribute-losses", response_model=CharacterRead)
+async def record_attribute_loss(
+    character_id: int,
+    body: AttributeLossCreate,
+    db: AsyncSession = Depends(get_db),
+    _: str = Depends(get_admin_token),
+):
+    """GM: one point of an attribute lost for good (SR2 p.113, Deadly Wounds and Permanent
+    Damage). The point comes off the attribute and its racial maximum drops by 1, so Good Karma
+    can't buy it back (cyberware can still replace it). Reaction has no column: the play sheet
+    and PDF take the loss off the derived rating."""
+    char = await _load_character(db, character_id)
+    column_delta = {}
+    if body.attr != "reaction":
+        if (getattr(char, body.attr) or 0) <= 1:
+            raise HTTPException(status_code=422, detail=f"{body.attr.capitalize()} is already 1; it can't go lower.")
+        column_delta[body.attr] = -1
+    entry = {"id": uuid.uuid4().hex[:12], "attr": body.attr, "reason": body.reason,
+             "recorded": datetime.now(timezone.utc).date().isoformat()}
+    await _write_attribute_losses(db, char, [*(char.attribute_losses or []), entry], column_delta)
+    await db.refresh(char)
+    return _serialize_character(char, {"is_admin": True})
+
+
+@router.delete("/{character_id}/attribute-losses/{loss_id}", response_model=CharacterRead)
+async def remove_attribute_loss(
+    character_id: int,
+    loss_id: str,
+    db: AsyncSession = Depends(get_db),
+    _: str = Depends(get_admin_token),
+):
+    """GM: undo a recorded loss (a mistake): the entry goes and the point comes back."""
+    char = await _load_character(db, character_id)
+    losses = list(char.attribute_losses or [])
+    entry = next((x for x in losses if x.get("id") == loss_id), None)
+    if entry is None:
+        raise HTTPException(status_code=404, detail="No such attribute loss on this character")
+    column_delta = {} if entry["attr"] == "reaction" else {entry["attr"]: 1}
+    await _write_attribute_losses(db, char, [x for x in losses if x.get("id") != loss_id], column_delta)
+    await db.refresh(char)
+    return _serialize_character(char, {"is_admin": True})
 
 
 @router.post("/{character_id}/donate-karma", response_model=CharacterRead)

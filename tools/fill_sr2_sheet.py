@@ -323,7 +323,10 @@ def build_fields(c, contacts, primary_vehicle=None, legal_name=None, assume_ri=0
 
     B, Q, S, CH, INT, W = (num(c[k]) for k in
                            ("body", "quickness", "strength", "charisma", "intelligence", "willpower"))
-    reaction = (Q + INT) // 2
+    # Less any Reaction the GM recorded as lost for good (SR2 p.113); the attribute columns
+    # already have their own losses taken off.
+    lost_reaction = sum(1 for x in (c.get("attribute_losses") or []) if x.get("attr") == "reaction")
+    reaction = max(1, (Q + INT) // 2 - lost_reaction)
     adept = c.get("adept_powers") or []
 
     def _power_level(nm):

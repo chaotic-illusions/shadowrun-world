@@ -43,3 +43,10 @@ def test_real_name_comes_from_the_name_columns():
     # A record from before the columns still prints the builder's legal name.
     assert build_fields(_char(name="Setter", chargen_state=stale), [])["NAME"] == "Setter (Bigsby Fletcher)"
     assert build_fields(_char(name="Setter", first_name="Bruno"), [])["NAME"] == "Setter (Bruno)"
+
+
+def test_reaction_lost_for_good_comes_off_the_sheet():
+    # SR2 p.113: a Reaction point lost to a Deadly wound has no column; the sheet takes it off.
+    lost = [{"id": "a", "attr": "reaction", "reason": "Deadly wound"}]
+    assert build_fields(_char(attribute_losses=lost), [])["Reaction"] == "4"   # (5+5)/2 - 1
+    assert build_fields(_char(), [])["Reaction"] == "5"

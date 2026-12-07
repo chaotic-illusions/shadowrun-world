@@ -160,6 +160,13 @@ async def _ensure_character_real_name_columns():
         print(f"[startup] Added characters columns: {', '.join(added)}")
 
 
+async def _ensure_character_attribute_losses_column():
+    """Startup safety migration for characters.attribute_losses (alembic b7e4c9a2d518 adds it too).
+    Must exist before any select(Character) emits every mapped column. Idempotent."""
+    if await _ensure_sqlite_column("characters", "attribute_losses", "JSON NOT NULL DEFAULT '[]'"):
+        print("[startup] Added characters.attribute_losses column")
+
+
 async def _ensure_contact_type_column():
     """Startup safety migration for contacts.contact_type on SQLite deployments. create_all won't
     add columns to an existing contacts table; add it in place when an older DB predates it.
@@ -664,6 +671,7 @@ async def lifespan(app: FastAPI):
         await _ensure_character_version_column()
         await _ensure_character_origin_pc_id_column()
         await _ensure_character_real_name_columns()
+        await _ensure_character_attribute_losses_column()
         await _ensure_contact_type_column()
         await _ensure_character_is_independent_column()
         await _ensure_org_affiliation_contact_type_column()

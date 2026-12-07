@@ -96,6 +96,12 @@ class Character(Base):
     # 1-in-10 to the Karma Pool, rounding in favor of Good Karma, so the Pool's share is counted
     # against this running total. Spending Good Karma never lowers it.
     karma_earned: Mapped[int] = mapped_column(Integer, default=0)
+    # Permanent attribute losses the GM recorded (SR2 p.113, Deadly Wounds and Permanent Damage):
+    # [{"id", "attr", "reason", "recorded"}], one point each. Each loss has already come off the
+    # attribute's column, and also lowers that attribute's racial maximum by 1, so Good Karma
+    # can't buy the point back. "reaction" has no column: it comes off the derived Reaction.
+    # Written only through POST/DELETE /characters/{id}/attribute-losses (GM).
+    attribute_losses: Mapped[list] = mapped_column(JSON, default=list)
     # Condition monitor: 10-box Physical/Stun tracks (boxes filled, 0-10) plus Physical Overflow
     # (boxes filled beyond the 10th Physical box; capped client-side at the Body attribute).
     physical_damage: Mapped[int] = mapped_column(Integer, default=0)

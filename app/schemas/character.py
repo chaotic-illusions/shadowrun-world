@@ -259,6 +259,9 @@ class CharacterRead(CharacterBase):
     # Total Karma ever awarded (POST /award-karma). A rebuild can refund at most what has been
     # spent of it: awarded + starting Good Karma - unspent Good Karma.
     karma_earned: int = 0
+    # Permanent attribute losses (Character.attribute_losses); read-only here, the GM records and
+    # removes them through /characters/{id}/attribute-losses.
+    attribute_losses: list[dict] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime
     organization_name: Optional[str] = None
@@ -312,6 +315,21 @@ class KarmaAward(BaseModel):
     def _nonzero(cls, v: int) -> int:
         if v == 0:
             raise ValueError("karma must not be 0")
+        return v
+
+
+class AttributeLossCreate(BaseModel):
+    """One point of an attribute lost for good (SR2 p.113): the GM names the attribute and why."""
+    model_config = ConfigDict(extra="forbid")
+    attr: Literal["body", "quickness", "strength", "charisma", "intelligence", "willpower", "reaction"]
+    reason: str = Field(min_length=1, max_length=200)
+
+    @field_validator("reason")
+    @classmethod
+    def _reason_not_blank(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("reason must not be blank")
         return v
 
 

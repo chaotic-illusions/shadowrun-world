@@ -407,7 +407,9 @@
       <div class="ps-panel">
         <div class="ps-sec">
           <div class="ps-sec__head"><span class="ps-sec__title sec-cyan">Attributes</span>
-            <button class="btn btn-violet btn-sm" id="manageAttrsBtn">Manage</button></div>
+            <span class="ps-sec__head-right">
+              <button class="btn btn-red btn-sm" id="attrLossBtn" style="display:none" title="GM: record or undo a point lost for good (SR2 p.113)">Losses</button>
+              <button class="btn btn-violet btn-sm" id="manageAttrsBtn">Manage</button></span></div>
           <div class="ps-fgrid fg-3 mb-8">
             <div class="ps-field"><span class="field-label">Body</span><div class="ps-ro" id="atB">-</div></div>
             <div class="ps-field"><span class="field-label">Quickness</span><div class="ps-ro" id="atQ">-</div></div>
@@ -422,6 +424,7 @@
             <div class="ps-field"><span class="field-label">Reaction</span><div class="ps-ro" id="dvReaction">-</div></div>
             <div class="ps-field"><span class="field-label">Initiative</span><div class="ps-ro" id="dvInit">-</div></div>
           </div>
+          <div class="dim-meta" id="attrLossList" style="margin-top:8px;" hidden></div>
         </div>
         <div class="ps-sec">
           <div class="ps-sec__head"><span class="ps-sec__title sec-cyan">Dice Pools</span></div>
@@ -1088,7 +1091,7 @@ function reactionInit(){
   // Physical Reaction and Initiative dice add the greater of the cyber/bio boost and the adept
   // power (Increased Reaction / Increased Reflexes) -- they don't stack. Rigging gets no Reaction
   // bonus but the VCR's (house ruling 2026-11-22): the base (Q+I)/2 plus the VCR.
-  const reactionBase = Math.floor((Q+INT)/2);
+  const reactionBase = Math.max(1, Math.floor((Q+INT)/2) - lossOf('reaction'));
   const reactionPhys = reactionBase + reflexBonus(augAttr('reaction', isRiggingOnlyAug), powerMod('reaction'));
   const initDicePhys = 1 + reflexBonus(augAttr('initDice', isRiggingOnlyAug), powerMod('initDice'));
   const reactionRig = controlPoolFormula(reactionBase, vcr);
@@ -1097,6 +1100,7 @@ function reactionInit(){
   const combatPool = Math.max(0, combatPoolFormula(Q, INT, W, powerLevel('Combat Sense') + poolBonus('combat')) - armorTotals().cpPenalty);
   const deck = primaryDeck();
   const matrix = (deck && deck.deckType) ? matrixReactionInitFormula(Q, INT, deck.deckType, deck.respIncrease, deck.realityFilter) : null;
+  if (matrix && lossOf('reaction')) matrix.matrixReaction = Math.max(1, matrix.matrixReaction - lossOf('reaction'));
   return { reactionPhys, initDicePhys, reactionRig, combatPool, vcr, matrix };
 }
 function vcrLevel(){
@@ -1134,9 +1138,12 @@ function augAttr(attr, skip){
 function rawBaseAttr(attr){
   const cs = CHAR.chargen_state || {};
   const stored = cs.base && cs.base[attr];
-  if (stored != null) return stored + (((cs.advancement || {}).attrs || {})[attr] || 0);
+  if (stored != null) return stored + (((cs.advancement || {}).attrs || {})[attr] || 0) - lossOf(attr);
   return Math.max(1, (CHAR[attr] || 1) - metatypeMod(attr) - augAttr(attr) - powerMod(attr));
 }
+// Points of `attr` lost for good (SR2 p.113, CHAR.attribute_losses -- the GM records them). Each one
+// is already off the stored attribute column, and also lowers the attribute's racial maximum.
+function lossOf(attr){ return (CHAR.attribute_losses || []).filter(x => x.attr === attr).length; }
 // Permanent stat bonus from the adept's powers (shared.js adeptPowerMod): Improved Physical
 // Attributes on an attribute, Increased Reaction on "reaction", Increased Reflexes on "initDice".
 // The stored attribute columns include the attribute part (the builder commits it, the startup
@@ -1341,6 +1348,66 @@ function renderAttributes(){
   $('#poolList').innerHTML = pools.map(([k,v]) => `<div class="ps-stat-row"><span class="k">${k}</span><span class="v computed">${v}</span></div>`).join('');
   const body = CHAR.body || 0;
   $('#overflowMax').textContent = body;
+  renderAttrLosses();
+}
+// ---- Permanent attribute losses (SR2 p.113): everyone sees them; the GM records and undoes them ----
+const LOSS_ATTRS = { body:'Body', quickness:'Quickness', strength:'Strength', charisma:'Charisma',
+  intelligence:'Intelligence', willpower:'Willpower', reaction:'Reaction' };
+function renderAttrLosses(){
+  const losses = CHAR.attribute_losses || [];
+  const el = $('#attrLossList');
+  el.hidden = !losses.length;
+  el.innerHTML = losses.length ? 'Lost for good: ' + Object.keys(LOSS_ATTRS).filter(a => lossOf(a)).map(a => {
+    const max = racialMaxAttr(a);
+    const why = losses.filter(x => x.attr === a).map(x => x.reason).join('; ');
+    return `<span title="${esc(why)}">${LOSS_ATTRS[a]} &minus;${lossOf(a)}${max != null ? ` (racial max ${max})` : ''}</span>`;
+  }).join(', ') : '';
+  $('#attrLossBtn').style.display = isAdminMode() ? '' : 'none';   // .btn's display beats [hidden]
+}
+function openAttrLosses(){
+  openModal('attrloss', '// Permanent Attribute Loss');
+  $('#modalCommitBtn').textContent = 'Record Loss';
+  const losses = CHAR.attribute_losses || [];
+  $('#modalBody').innerHTML = `
+    <p class="dim-meta mb-16">SR2 p.113, Deadly Wounds and Permanent Damage: a point lost this way comes off the
+      attribute and lowers its racial maximum by 1, so Good Karma can't buy it back. Cyberware can still replace it.
+      Reaction comes off the derived rating.</p>
+    ${losses.length ? `<div class="ps-stat-list mb-16">${losses.map(x => `<div class="ps-stat-row">
+      <span class="k">${LOSS_ATTRS[x.attr] || esc(x.attr)} &minus;1 <span class="text-dim">${esc(x.reason)} (${esc(x.recorded || '')})</span></span>
+      <button type="button" class="btn btn-ghost btn-sm" data-undo-loss="${esc(x.id)}" title="Recorded by mistake: put the point back">Undo</button></div>`).join('')}</div>` : ''}
+    <div class="grid2">
+      <div class="field"><label for="lossAttr">Attribute</label>
+        <select id="lossAttr">${Object.entries(LOSS_ATTRS).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div>
+      <div class="field"><label for="lossReason">Reason</label>
+        <input type="text" id="lossReason" maxlength="200" placeholder="e.g. Deadly wound, Landslide"></div>
+    </div>`;
+  $$('[data-undo-loss]').forEach(b => b.onclick = () => undoAttrLoss(b.dataset.undoLoss));
+  $('#lossReason').addEventListener('keydown', e => { if (e.key === 'Enter') commitAttrLoss(); });
+}
+async function sendAttrLoss(method, path, body){
+  try {
+    const res = await apiFetch(`/characters/${CHAR.id}/attribute-losses${path}`,
+      body ? { method, body: JSON.stringify(body) } : { method });
+    if (!res.ok) await apiThrow(res);
+    Object.assign(CHAR, await res.json());
+  } catch (e) {
+    showAlert($('#modalAlert'), e.message, true, true);
+    return false;
+  }
+  renderAttributes();
+  return true;
+}
+async function commitAttrLoss(){
+  const attr = $('#lossAttr').value, reason = $('#lossReason').value.trim();
+  if (!reason) { showAlert($('#modalAlert'), 'Say why the point was lost.', true, true); return; }
+  if (!(await sendAttrLoss('POST', '', { attr, reason }))) return;
+  closeModal();
+  showAlert($('#alert'), `Recorded: ${LOSS_ATTRS[attr]} -1 for good.`, false, true);
+}
+async function undoAttrLoss(id){
+  if (!(await sendAttrLoss('DELETE', `/${encodeURIComponent(id)}`))) return;
+  openAttrLosses();
+  showAlert($('#modalAlert'), 'Undone: the point is back.', false, true);
 }
 
 // ---------------------------------------------------------------- armor
@@ -2390,11 +2457,12 @@ function openManageAttrs(){
   openModal('attrs', '// Manage Attributes');
   renderManageAttrs();
 }
-// The metatype's racial maximum for an attribute (rules.metatypes[race].max), or null if unknown.
+// The metatype's racial maximum for an attribute (rules.metatypes[race].max), less a point for
+// each point of it lost for good (SR2 p.113), or null if unknown.
 function racialMaxAttr(attr){
   const mt = RULES && RULES.metatypes ? RULES.metatypes[CHAR.race] : null;
   const max = mt && mt.max ? Number(mt.max[attr]) : NaN;
-  return Number.isFinite(max) ? max : null;
+  return Number.isFinite(max) ? max - lossOf(attr) : null;
 }
 function renderManageAttrs(){
   $('#modalBody').innerHTML = `<p class="dim-meta mb-16">Raising an attribute costs the new rating in Good Karma, up to the racial maximum.
@@ -3306,6 +3374,7 @@ function renderManageMagic(){
 async function commitModal(){
   if (currentModalMode === 'donate') return commitDonation();
   if (currentModalMode === 'addkarma') return commitAddKarma();
+  if (currentModalMode === 'attrloss') return commitAttrLoss();
   if (currentModalMode === 'identity'){
     const archPick = $('#mgArchetype').value;
     await patchChar({
@@ -3336,7 +3405,8 @@ async function commitModal(){
     const newBase = { ...(cs.base || {}) };
     const raises = { ...((cs.advancement || {}).attrs || {}) };
     Object.values(ATTR_KEYS).forEach(key => {
-      const pure = Math.max(1, draft[key] - metatypeMod(key));
+      // The lost points come back out only through rawBaseAttr(), so they're added back here.
+      const pure = Math.max(1, draft[key] - metatypeMod(key)) + lossOf(key);
       if (cs.base && cs.base[key] != null) {
         const up = pure - cs.base[key];
         if (up > 0) raises[key] = up; else delete raises[key];
@@ -3387,6 +3457,7 @@ function wireStatic(){
   initCollapsiblePanels();
   $('#manageIdentityBtn').onclick = openManageIdentity;
   $('#manageAttrsBtn').onclick = openManageAttrs;
+  $('#attrLossBtn').onclick = openAttrLosses;
   $('#manageSkillsBtn').onclick = openManageSkills;
   $('#manageArmorBtn').onclick = openManageArmor;
   $('#manageWeaponsBtn').onclick = openManageWeapons;
