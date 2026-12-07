@@ -651,7 +651,9 @@ let dmgMode = 'damage';
 let currentModalMode = null;
 let draft = {};           // scratch copy used by draft-and-commit modals
 
-const STAGES = ['Light','Light','Light','Moderate','Moderate','Moderate','Serious','Serious','Serious','Deadly'];
+// Condition level by boxes filled (STAGES[boxes-1]): SR2 p.112 -- Light 1-2, Moderate 3-5, Serious 6-9,
+// Deadly 10 (a Moderate wound fills 3 boxes, a Serious one 6; healing drops a level to its lowest box).
+const STAGES = ['Light','Light','Moderate','Moderate','Moderate','Serious','Serious','Serious','Serious','Deadly'];
 const STAGE_MARK_IDX = { 0:'L', 2:'M', 5:'S', 9:'D' };
 const DMG_AMOUNTS = { L:1, M:3, S:6, D:10 };
 const LIFESTYLE_TIERS = ['Street','Squatter','Low','Middle','High','Luxury'];
