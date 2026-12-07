@@ -41,7 +41,8 @@ async def _seed(sessions):
         secret_org = Organization(id=2, name=SECRET, is_active=False)
         pc = Character(id=1, name="Runner", is_pc=True, owner_token=hash_token("runner"))
         mole = Character(id=2, name="Mole", is_pc=False, is_active=False)
-        log = AdventureLog(id=1, title="Run", session_date=date(2026, 1, 1), objective="o", result="r")
+        log = AdventureLog(id=1, title="Run", session_date=date(2026, 1, 1), objective="o", result="r",
+                           consequences_active=["A GM-only thread"], gm_notes="GM secret")
         log.orgs_involved = [open_org, secret_org]
         log.locations_involved = [
             Location(id=1, name="Open Bar", is_active=True),
@@ -68,9 +69,11 @@ def test_run_log_hides_inactive_orgs_locations_npcs(tmp_path):
             assert [o["name"] for o in data["orgs_involved"]] == ["Open Corp"]
             assert [loc["name"] for loc in data["locations_involved"]] == ["Open Bar"]
             assert [p["name"] for p in data["participants"]] == ["Runner"]
+            assert data["consequences_active"] == [] and data["gm_notes"] is None
             async with sessions() as db:
                 data = await get_log(log_id=1, auth=ADMIN, db=db)
             assert len(data["orgs_involved"]) == 2 and len(data["participants"]) == 2
+            assert data["consequences_active"] == ["A GM-only thread"]
 
     asyncio.run(scenario())
 

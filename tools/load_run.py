@@ -89,6 +89,8 @@ def build_gm_notes(cfg: dict, karma: dict[str, int]) -> str:
     parts = []
     for label, key in (("SECRET", "secrets"), ("BACKGROUND", "background"), ("RECOVERED", "recovered")):
         parts += [f"{label} -- {text.strip()}" for text in notes.get(key, [])]
+    # The tracked threads are stored on the run too, but no page shows that field: list them here.
+    parts += [f"TRACKED -- {text.strip()}" for text in cfg.get("run", {}).get("tracked_consequences", [])]
     if karma:
         parts.append("KARMA -- " + ", ".join(f"{n} {k}" for n, k in karma.items())
                      + ". Applied to each Dossier through the run.")

@@ -67,6 +67,11 @@ def test_gm_notes_follow_the_food_fight_layout():
         "--- GM RUN SUMMARY AS SUBMITTED ---", "Raw.", "GM clarifications:\n- C1"]
 
 
+def test_tracked_threads_are_listed_in_the_gm_notes():
+    cfg = {"run": {"tracked_consequences": ["  A thread to watch. "]}, "gm_notes": {"secrets": ["S1"]}}
+    assert build_gm_notes(cfg, {}).split("\n\n") == ["SECRET -- S1", "TRACKED -- A thread to watch."]
+
+
 def test_discord_line_is_one_line():
     line = discord_line({"title": "Silver Angel", "payout": "50,000 each."}, {"Cascade": 4, "Johnny": 5})
     assert line == ("**Silver Angel** -- Nuyen: 50,000 each. "

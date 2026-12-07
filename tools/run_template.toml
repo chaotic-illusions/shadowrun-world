@@ -49,7 +49,7 @@ organizations = []                        # orgs to link -- PLAYERS SEE these on
 #   favor_owed_to_team, team_owes_favor
 tags = []
 
-# Threads you want to keep an eye on (stored on the run, GM-only).
+# Threads you want to keep an eye on (stored on the run and listed in the GM notes; GM-only).
 tracked_consequences = []
 
 [options]

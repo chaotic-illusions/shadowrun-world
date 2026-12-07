@@ -563,6 +563,9 @@ async def get_log(
         data["gm_notes"] = None
         data["changes_applied"] = []
         data["changes_excluded"] = []
+        # Tracked threads are GM bookkeeping (who's hunting whom, who sold out whom); the template
+        # calls them GM-only.
+        data["consequences_active"] = []
         # Inactive orgs, locations and NPCs are GM-concealed; don't name them through a run log.
         data["orgs_involved"] = [o for o in data["orgs_involved"] if o["is_active"]]
         data["locations_involved"] = [loc for loc in data["locations_involved"] if loc["is_active"]]
