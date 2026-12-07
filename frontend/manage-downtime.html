@@ -104,8 +104,7 @@
     <div class="dt-clock">
       <div class="dt-clock-row">
         <span class="dt-clock-t">&gt;&gt; Downtime Clock</span>
-        <span class="dt-clock-day" id="dtDay">Day 0</span>
-        <span class="dt-clock-hint" id="dtTick">world clock --</span>
+        <span class="dt-clock-day" id="dtTick" title="The campaign clock (world clock)">Day --</span>
         <button class="btn btn-amber btn-sm" id="dtPlus1">+1 day</button>
         <button class="btn btn-amber btn-sm" id="dtPlus7">+1 week</button>
         <button class="btn btn-ghost btn-sm" id="dtRefresh">Refresh</button>
@@ -126,14 +125,14 @@
 
 <script>
 /* ===========================================================================
-   DOWNTIME CONTROL -- unified GM build queue + prototype clock.
+   DOWNTIME CONTROL -- unified GM build queue + the campaign clock.
    Aggregates every active PC's deck/compile/OMC requests (read via the
    admin-or-owner /characters/{id}/deck-builder-state endpoint), lets the GM
    enter table-rolled successes + a task bonus, then advances all authorized
-   jobs on one client-side clock. Advancing also steps the world clock via
-   POST /campaign/advance (app/services/campaign.py advance_clock), so heat and
-   public-awareness decay move with downtime. The GM instant-finish
-   buttons deliver a single job without touching either clock.
+   jobs by N days. Advancing also steps the world clock (the one campaign clock,
+   shown as "Day N") via POST /campaign/advance (app/services/campaign.py
+   advance_clock), so heat and public-awareness decay move with downtime. The GM
+   instant-finish buttons deliver a single job without touching the clock.
    =========================================================================== */
 
 // -- store keys (must match deck-workshop.html) ------------------------
@@ -146,7 +145,6 @@ const OMC_STORE         = 'sr2_omc_archive_v1';
 const OMC_DEFAULT_CAPACITY = 1000;
 const OMC_ORDER_BASE       = 50;
 const OMC_ORDER_PER_MP     = 0.5;
-const CLOCK_STORE       = 'sr2_downtime_clock_v1';   // prototype-local day counter
 
 // Etiquette price-adjustment tiers (buy deals): label -> price delta percent.
 const ETQ_TIERS = [
@@ -171,16 +169,13 @@ function el(tag, cls, html) {
 }
 function alertMsg(msg, isErr) { showAlert($('globalAlert'), msg, !!isErr); }
 
-// -- prototype clock ----------------------------------------------------------
-function getClockDay() {
-  const v = parseInt(localStorage.getItem(CLOCK_STORE), 10);
-  return Number.isFinite(v) && v >= 0 ? v : 0;
-}
-function setClockDay(d) { localStorage.setItem(CLOCK_STORE, String(Math.max(0, Math.round(d || 0)))); }
-function renderClock() { const d = $('dtDay'); if (d) d.textContent = 'Day ' + fmtN(getClockDay()); }
+// -- the clock: the server's campaign clock is the only one (the page used to keep its own
+// browser-local "Day" counter too, which drifted from it) -------------------------------
+let WORLD_DAY = null;   // last current_tick seen; stamped on jobs as the day they started
 function renderTick(tick) {
+  WORLD_DAY = (tick == null || tick < 0) ? null : Number(tick);
   const t = $('dtTick');
-  if (t) t.textContent = (tick == null || tick < 0) ? 'world clock --' : 'world clock: tick ' + fmtN(tick);
+  if (t) t.textContent = WORLD_DAY == null ? 'Day --' : 'Day ' + fmtN(WORLD_DAY);
 }
 async function loadCampaignClock() {
   try {
@@ -703,7 +698,7 @@ async function authorizeBuy(it, opts) {
   acq.priceQuoted = opts.priceQuoted;
   acq.taskDays = Math.max(1, opts.days);
   acq.daysRemaining = Math.max(1, opts.days);
-  acq.startedClockDay = getClockDay();
+  acq.startedClockDay = WORLD_DAY;
   deck.acq = acq;
   deck.status = 'onorder';
   f.decks[f.idx] = deck;
@@ -732,7 +727,7 @@ async function authorizeBuild(it, opts) {
   acq.taskBonus = opts.taskBonus;
   acq.taskDays = cookDays + instDays;
   acq.daysRemaining = cookDays + instDays;
-  acq.startedClockDay = getClockDay();
+  acq.startedClockDay = WORLD_DAY;
   deck.acq = acq;
   deck.status = 'building';
   f.decks[f.idx] = deck;
@@ -755,7 +750,7 @@ async function authorizeCompile(it, opts) {
   job.taskDays = taskDays;
   job.totalDays = taskDays;
   job.daysRemaining = taskDays;
-  job.startedClockDay = getClockDay();
+  job.startedClockDay = WORLD_DAY;
   f.jobs[f.idx] = job;
   _storesWrite(f.stores, COMPILE_JOB_STORE, it.pcId, f.jobs);
   try { await _putState(it.pcId); } catch (e) { return alertMsg('Save failed: ' + (e.message || e), true); }
@@ -856,7 +851,7 @@ async function authorizeFixerProg(it, opts) {
   order.priceQuoted     = opts.priceQuoted;
   order.taskDays        = Math.max(1, opts.days);
   order.daysRemaining   = Math.max(1, opts.days);
-  order.startedClockDay = getClockDay();
+  order.startedClockDay = WORLD_DAY;
   orders[idx] = order;
   _storesWrite(stores, FIXER_PROG_STORE, it.pcId, orders);
   try { await _putState(it.pcId); } catch (e) { return alertMsg('Save failed: ' + (e.message || e), true); }
@@ -965,7 +960,7 @@ function _finalizeCompile(stores, pcId, jobId) {
 // -- GM instant-finish (no clock) --------------------------------------------
 // Admin shortcut: deliver a single deck build/order or program compile right now,
 // reusing the exact completion logic the clock uses -- but WITHOUT advancing the
-// world clock (/campaign/advance) or the local fab clock, so heat / public-awareness
+// world clock (/campaign/advance), so heat / public-awareness
 // decay stay put. Lets the GM stand up gear for a runner without
 // spending campaign time.
 async function finishDeckNow(it) {
@@ -1066,15 +1061,12 @@ async function advanceClock(days) {
     }
   });
 
-  setClockDay(getClockDay() + d);
-  renderClock();
-
   // Advance the world clock too: this is the single control that moves campaign
   // time, so heat / public-awareness decay step forward here.
   let worldMsg = '';
   try {
     const r = await apiFetch('/campaign/advance', { method: 'POST', body: JSON.stringify({ days: d }) });
-    if (r.ok) { const j = await r.json(); renderTick(j.current_tick); worldMsg = ' World clock at tick ' + fmtN(j.current_tick) + '.'; }
+    if (r.ok) { const j = await r.json(); renderTick(j.current_tick); worldMsg = ' The clock is at Day ' + fmtN(j.current_tick) + '.'; }
     else { worldMsg = ' (world clock advance failed)'; }
   } catch (e) { worldMsg = ' (world clock advance failed)'; }
 
@@ -1099,7 +1091,7 @@ function wireClock() {
 
 bootstrapAuth().then(ctx => {
   if (!ctx) return;
-  renderClock();
+  localStorage.removeItem('sr2_downtime_clock_v1');   // the retired browser-local Day counter
   if (!isAdmin()) { $('dtNotGm').style.display = ''; return; }
   $('dtMain').style.display = '';
   wireClock();
