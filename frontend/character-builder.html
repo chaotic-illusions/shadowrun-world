@@ -902,14 +902,20 @@ function vcrLevel() {  // rating of the owned Vehicle Control Rig (0 = none)
   const vcr = (state.gear.cyber || []).find(g => g.n === "Vehicle Control Rig");
   return vcr ? (Number(vcr.rating) || 0) : 0;
 }
-function hasSorcery() { return (state.skills || []).some(s => s.name === "Sorcery"); }
+function sorceryRating() { const s = (state.skills || []).find(x => x.name === "Sorcery"); return s ? Number(s.rating) || 0 : 0; }
 function hackingPool() { const m = deckMpcp(); return m ? hackingPoolFormula(finalAttr("intelligence"), m, poolBonus("hack")) : null; }  // needs a cyberdeck; Math SPU (Shadowtech) adds half-rating to the pool
 // Rigging Reaction: the base (Q+I)/2 from the attributes as they stand, before any Reaction bonus --
 // cyber/bio and adept reflex boosts don't apply while rigging, only the VCR's (house ruling 2026-11-22).
 function rigReaction() { return Math.max(1, Math.floor((finalAttr("quickness") + finalAttr("intelligence")) / 2) - editLoss("reaction")); }
 function controlPool() { const v = vcrLevel(); return v ? controlPoolFormula(rigReaction(), v) : null; }                                                             // needs a VCR (Control Pool = rigging Reaction, RIG2 p.261)
 function astralPool() { return state.magicType === "Full Mage" ? astralPoolFormula(finalAttr("intelligence"), finalAttr("willpower"), finalAttr("charisma")) : null; }  // needs astral projection
-function spellPool() { return hasSorcery() ? spellPoolFormula(finalAttr("intelligence"), finalAttr("willpower"), magicRating()) : null; }  // needs Sorcery
+// Magic Pool = Sorcery + power foci ratings (SR2 p.85); no Sorcery, no pool.
+function magicPool() {
+  const s = sorceryRating();
+  if (!s) return null;
+  const foci = awakened() ? state.foci.filter(f => f.type === "Power Focus").reduce((t, f) => t + (Number(f.rating) || 1), 0) : 0;
+  return magicPoolFormula(s, foci);
+}
 function activePools() {
   const out = [["Combat Pool", combatPool()]];
   const add = (label, v) => { if (v != null && v > 0) out.push([label, v]); };
@@ -917,7 +923,7 @@ function activePools() {
   add("Hacking Pool", hackingPool());
   add("Control Pool", controlPool());
   add("Astral Pool", astralPool());
-  add("Spell Pool", spellPool());
+  add("Magic Pool", magicPool());
   return out;
 }
 // Reaction / Initiative by mode: physical always; rigging is the unboosted Reaction plus only the

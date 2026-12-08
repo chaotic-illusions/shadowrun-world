@@ -1933,8 +1933,11 @@ function controlPoolFormula(reactionValue, vcrLevel) {
 function astralPoolFormula(intelligence, willpower, charisma) {
   return Math.floor(((Number(intelligence)||0) + (Number(willpower)||0) + (Number(charisma)||0)) / 2);
 }
-function spellPoolFormula(intelligence, willpower, magicRating, bonus) {
-  return Math.floor(((Number(intelligence)||0) + (Number(willpower)||0) + (Number(magicRating)||0)) / 3) + (Number(bonus) || 0);
+// Magic Pool (SR2 p.85): the Sorcery Skill Rating plus any power foci ratings (p.137). Magic
+// doesn't set its size; it caps how many pool dice go into one Spell Success Test. Totem
+// modifiers (p.119) exist only at the moment of casting, so they're not part of this number.
+function magicPoolFormula(sorceryRating, bonus) {
+  return (Number(sorceryRating) || 0) + (Number(bonus) || 0);
 }
 // Matrix Reaction/Initiative (VR2 "Response Increase"/"Initiative" rules, docs/vr2_rules.md
 // L1273-1301/L1917-1926) -- ported from deck-workshop.html's inspector readout so play-sheet.html

@@ -1323,7 +1323,7 @@ function renderAttributes(){
   const pools = [['Combat', combatPool]];
   if (vcr) pools.push(['Control', reactionRig]);
   // Formulas live in shared.js (combatPoolFormula/hackingPoolFormula/astralPoolFormula/
-  // spellPoolFormula/controlPoolFormula) -- same functions character-builder.html's chargen shop
+  // magicPoolFormula/controlPoolFormula) -- same functions character-builder.html's chargen shop
   // calls, so a magician's pools compute identically at chargen and here. This page just gathers
   // its own inputs and gates each pool on its prerequisite (owns a deck, knows Sorcery, etc.).
   // Hacking Pool = floor((Intelligence + best owned deck's MPCP)/3) + a Math SPU's bonus.
@@ -1333,19 +1333,18 @@ function renderAttributes(){
   const taskPool = poolBonus('task');
   if (taskPool > 0) pools.push(['Task', taskPool]);
   // Astral Pool: floor((Int+Will+Cha)/2), Full Mage only -- used while astrally projecting/perceiving.
-  // Distinct from Spell Pool below (different formula, different context); a Full Mage has both.
+  // Distinct from Magic Pool below (different formula, different context); a Full Mage has both.
   if (CHAR.magic_type === 'Full Mage') {
     const astral = astralPoolFormula(CHAR.intelligence, CHAR.willpower, CHAR.charisma);
     if (astral > 0) pools.push(['Astral', astral]);
   }
-  // Spell Pool: floor((Int+Will+Magic Rating)/3), gated on actually knowing Sorcery (not just magic_type
-  // -- matches hasSorcery()/spellPool() in chargen). Power Focus adds its Rating on top per its own
-  // catalog text ("+Rating dice to the Magic Pool") -- chargen's own formula doesn't include this since
-  // foci aren't part of that calculation there, but the bonus is real and has to land somewhere.
-  if ((CHAR.skills||[]).some(s => s.name === 'Sorcery')) {
-    const focusBonus = ((CHAR.gear && CHAR.gear.foci) || []).filter(f => f.n === 'Power Focus').reduce((s,f) => s + (Number(f.rating)||0), 0);
-    const spell = spellPoolFormula(CHAR.intelligence, CHAR.willpower, CHAR.magic_rating, focusBonus);
-    if (spell > 0) pools.push(['Spell', spell]);
+  // Magic Pool (SR2 p.85): Sorcery Skill Rating + power foci ratings, same as magicPool() in chargen.
+  // Chargen foci are stored with `type`, picker-bought ones with `n`, so match on either.
+  const sorcery = (CHAR.skills||[]).find(s => s.name === 'Sorcery');
+  if (sorcery) {
+    const focusBonus = ((CHAR.gear && CHAR.gear.foci) || []).filter(f => (f.n || f.type) === 'Power Focus').reduce((s,f) => s + (Number(f.rating)||0), 0);
+    const magicPool = magicPoolFormula(sorcery.rating, focusBonus);
+    if (magicPool > 0) pools.push(['Magic', magicPool]);
   }
   $('#poolList').innerHTML = pools.map(([k,v]) => `<div class="ps-stat-row"><span class="k">${k}</span><span class="v computed">${v}</span></div>`).join('');
   const body = CHAR.body || 0;
@@ -2988,8 +2987,8 @@ function maybeShowMagicCyberWarning(cat){
   const adeptNote = CHAR.magic_type === 'Adept'
     ? ' As an Adept, a lower rating could put your already-spent Power Points over budget -- there\'s no post-chargen UI to adjust powers, so that\'s a GM call.'
     : '';
-  el.innerHTML = `<span>// MAGIC WARNING -- Essence lost to cyberware reduces Magic Rating (and Spell Pool / Astral Pool`
-    + `${CHAR.magic_type === 'Adept' ? ' / Power Points' : ''}) 1:1 per whole point lost. Ceiling ${magicRatingBase()}, `
+  el.innerHTML = `<span>// MAGIC WARNING -- Essence lost to cyberware reduces Magic Rating (and `
+    + `${CHAR.magic_type === 'Adept' ? 'Power Points' : 'the most Magic Pool dice you can add to one spell'}) 1:1 per whole point lost. Ceiling ${magicRatingBase()}, `
     + `current ${CHAR.magic_rating || 0}. Recalculates automatically after the purchase.${esc(adeptNote)}</span>`
     + ` <button type="button" class="btn btn-ghost btn-sm" id="magicWarnDismiss" style="margin-left:8px">Don't show again</button>`;
   el.className = 'alert show alert-ok';
