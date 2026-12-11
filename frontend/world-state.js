@@ -2031,6 +2031,12 @@ function openCharEditModal(charId) {
     ).join('');
   attachSelectSearch(orgSel, 'Search organizations...', 2);
 
+  // Link to the full play sheet: the GM, or the player who owns this runner.
+  const sheetLink = document.getElementById('ceSheetLink');
+  const showSheet = char.is_pc && (isAdminMode() || _myCharIds.has(char.id));
+  sheetLink.style.display = showSheet ? '' : 'none';
+  sheetLink.href = showSheet ? `play-sheet.html?id=${char.id}` : '#';
+
   if (char.is_pc) {
     // -- DOSSIER MODE (PC) -------------------------------------
     document.getElementById('ceTitle').textContent = `Dossier // ${charName(char)}`;
@@ -2177,6 +2183,15 @@ async function saveCharEdit() {
 const charEditSaver = wsSaver('charEditOverlay', 'charEditFoot', saveCharEdit, () => JSON.stringify(buildCharEditPayload()));
 async function requestCloseCharEdit() {
   if (wsIsOpen('charEditOverlay') && await charEditSaver.flush()) closeCharEditModal();
+}
+
+// "Full Dossier" in a PC's dossier modal: save any pending GM notes, then open the play sheet.
+// A plain click only -- ctrl/middle-click still opens a new tab, leaving this modal in place.
+async function openFullDossier(e) {
+  if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
+  e.preventDefault();
+  const href = e.currentTarget.getAttribute('href');
+  if (await charEditSaver.flush()) location.href = href;
 }
 
 // -- Team Karma (SR2 p.191) -------------------------------------

@@ -182,6 +182,8 @@
     color:var(--text-dim);letter-spacing:1px;text-transform:uppercase;margin:-6px 0 16px;}
   .cbx-form__perm input{flex:0 0 auto;}
 
+  .cbx-finish-actions{display:flex;gap:10px;}
+  .cbx-finish-actions .btn-submit{flex:1;}
   .cbx-summary{background:#0d0d0d;border:1px solid #1a2a1a;padding:14px 16px;margin-bottom:16px;}
   .cbx-summary__h{color:var(--green);font-size:var(--fs-md);margin-bottom:10px;text-shadow:var(--glow-green);}
   .cbx-summary__h em{color:var(--text-dim);font-style:normal;font-size:var(--fs-xs);}
@@ -1751,12 +1753,17 @@ function stepFinish() {
     ${augSummaryHTML()}
     ${contactProblem() ? `<p class="cbx-note is-warn">${esc(contactProblem())} <a href="#" id="cbxGoContacts">Go to Contacts &rsaquo;</a></p>` : ""}
     ${state.magicType === "Adept" && powerProblem() ? `<p class="cbx-note is-warn">${esc(powerProblem())}</p>` : ""}
-    <button type="button" class="btn btn-green btn-submit" id="cbxSubmit">${state.editId ? "Review Changes" : "Commit Dossier to Case File"}</button>
+    <div class="cbx-finish-actions">
+      ${state.editId || state.convertId ? "" : `<button type="button" class="btn btn-purple btn-submit" id="cbxSaveDraft">Save as Draft</button>`}
+      <button type="button" class="btn btn-green btn-submit" id="cbxSubmit">${state.editId ? "Review Changes" : state.convertId ? "Commit Dossier to Case File" : "Promote to World"}</button>
+    </div>
     <div id="cbxEditReview"></div>
     <p class="cbx-note" id="cbxSubmitStatus"></p>
     <p class="cbx-help">${state.editId
       ? "Saving rebuilds the runner from this build. The Good Karma spent raising attributes and skills since creation is refunded; the Karma Pool, notes, damage and anything the builder doesn't show stay as they are."
-      : "Contacts you added are committed as the runner's Contact records with the dossier."}</p>`;
+      : state.convertId
+        ? "Contacts you added are committed as the runner's Contact records with the dossier."
+        : "A draft stays off world-state and can be resumed from the builder's start page. Promoting puts the runner and their contacts into the world; after that only the GM can remove them."}</p>`;
 }
 
 /* ---------- render ---------- */
@@ -2145,6 +2152,8 @@ function wire() {
   if (permEl) permEl.onchange = () => { state.identity.lifestylePermanent = permEl.checked; save(); render(); };
   const submit = document.getElementById("cbxSubmit");
   if (submit) submit.onclick = commitDossier;
+  const saveDraft = document.getElementById("cbxSaveDraft");
+  if (saveDraft) saveDraft.onclick = saveAsDraft;
   const goContacts = document.getElementById("cbxGoContacts");
   if (goContacts) goContacts.onclick = (e) => { e.preventDefault(); state.step = STEPS.indexOf("Contacts"); save(); render(); };
 }
@@ -2385,7 +2394,12 @@ async function commitDossier() {
   }
   if (state.editId) { await reviewEdit(); return; }
   const converting = !!state.convertId;
-  status.className = "cbx-note"; status.textContent = converting ? "Converting..." : "Committing...";
+  if (!converting) {
+    const who = state.identity.handle || "this runner";
+    const ok = await showConfirm(`Promote ${who} to the world? The runner appears on world-state, their contacts become people in the world, and only the GM can remove them afterwards. To keep working on it, choose Save as Draft instead.`, "Promote");
+    if (!ok) return;
+  }
+  status.className = "cbx-note"; status.textContent = converting ? "Converting..." : "Promoting...";
   try {
     // Convert overwrites an existing character; a draft finalizes in place; otherwise create fresh.
     let url;
@@ -2396,14 +2410,14 @@ async function commitDossier() {
     if (!res.ok) { await apiThrow(res); }
     const saved = await res.json();
     status.className = "cbx-note is-ok";
-    status.innerHTML = `${converting ? "Converted" : "Committed"} as <strong>${esc(saved.name)}</strong> (id ${saved.id}). ` +
+    status.innerHTML = `${converting ? "Converted" : "Promoted to the world"} as <strong>${esc(saved.name)}</strong> (id ${saved.id}). ` +
       `<a href="play-sheet.html?id=${saved.id}">Open Dossier &rsaquo;</a> &middot; ` +
       `<a href="manage-characters.html">Open in Characters &rsaquo;</a>`;
     setModeBanner("");
     localStorage.removeItem(KEY);
   } catch (e) {
     status.className = "cbx-note is-warn";
-    status.textContent = (converting ? "Conversion" : "Commit") + " failed: " + (e.message || e);
+    status.textContent = (converting ? "Conversion" : "Promotion") + " failed: " + (e.message || e);
   }
 }
 
@@ -2786,7 +2800,7 @@ function scheduleServerSync() {
 }
 async function doServerSync(force) {
   if (state.convertId || state.editId) return;
-  if (!force && !state.draftId && !draftHasContent()) return;   // don't spawn an empty draft
+  if (!force && !state.draftId && !draftHasContent()) return false;   // don't spawn an empty draft
   const label = document.getElementById("cbxSaveLabel");
   const hadId = !!state.draftId;
   try {
@@ -2798,8 +2812,25 @@ async function doServerSync(force) {
       MY_DRAFTS = await apiFetch("/characters/drafts").then(r => r.ok ? r.json() : MY_DRAFTS).catch(() => MY_DRAFTS);
     }
     if (label) label.innerHTML = `runner draft #${esc(String(id))} saved`;
+    return true;
   } catch (e) {
     if (label) label.textContent = "saved locally (server sync failed)";
+    return false;
+  }
+}
+// Finish step "Save as Draft": save now and leave the runner out of the world. No budget or
+// completeness checks -- a draft may be unfinished.
+async function saveAsDraft() {
+  const status = document.getElementById("cbxSubmitStatus");
+  clearTimeout(_syncTimer);
+  const ok = await doServerSync(true);
+  if (ok) {
+    status.className = "cbx-note is-ok";
+    status.innerHTML = `Saved as draft #${esc(String(state.draftId))}. It stays off world-state; resume it from the ` +
+      `<a href="character-builder.html">builder's start page</a> whenever you're ready to promote it.`;
+  } else {
+    status.className = "cbx-note is-warn";
+    status.textContent = "Could not save the draft to the server. Your work is still saved in this browser; try again.";
   }
 }
 function wizardChrome(show) {

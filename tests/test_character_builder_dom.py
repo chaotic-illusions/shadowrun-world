@@ -268,10 +268,33 @@ def test_builder_walks_all_steps_buys_gear_and_commits(page_and_errors):
 
     page.locator('.wstep-dot[data-step="7"]').click()
     page.wait_for_timeout(60)
+    promotes: list[str] = []
+    # A draft is created on the same /characters/dossier endpoint (is_draft true); only count promotions.
+    page.on("request", lambda r: promotes.append(r.url)
+            if r.method == "POST" and ("finalize-dossier" in r.url or r.url.endswith("/characters/dossier"))
+            and not (r.post_data_json or {}).get("is_draft") else None)
+
+    # Save as Draft keeps the runner a draft: no promotion, a "saved as draft" note.
+    assert page.locator("#cbxSubmit").inner_text().upper() == "PROMOTE TO WORLD"
+    page.locator("#cbxSaveDraft").click()
+    page.wait_for_timeout(200)
+    assert "Saved as draft" in page.locator("#cbxSubmitStatus").inner_text()
+
+    # Promote asks first; cancelling sends nothing.
     page.locator("#cbxSubmit").click()
+    page.wait_for_selector("#_sharedConfirmOk", state="visible")
+    assert "Promote Testrunner to the world?" in page.locator("#_sharedConfirmMsg").inner_text()
+    page.locator("#_sharedConfirmCancel").click()
+    page.wait_for_timeout(100)
+    assert promotes == []
+
+    page.locator("#cbxSubmit").click()
+    page.wait_for_selector("#_sharedConfirmOk", state="visible")
+    page.locator("#_sharedConfirmOk").click()
     page.wait_for_timeout(150)
 
-    assert "Committed" in page.locator("#cbxSubmitStatus").inner_text()
+    assert "Promoted to the world" in page.locator("#cbxSubmitStatus").inner_text()
+    assert len(promotes) == 1 and "finalize-dossier" in promotes[0], promotes
     assert errors == [], f"JS errors during walkthrough: {errors}"
 
 
