@@ -100,6 +100,28 @@
   .cbx-x:hover{color:var(--red);}
   .cbx-mini{width:52px;background:var(--bg-input);border:1px solid #1a2a1a;color:var(--text-bright);
     padding:3px 5px;font-family:inherit;font-size:var(--fs-xs);}
+  .cbx-cashcards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:14px 0;max-width:660px;}
+  .cbx-cashcard{aspect-ratio:1/1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;
+    background:#0d0d0d;border:1px solid #1f3a1f;color:var(--text-bright);font-family:inherit;cursor:pointer;
+    padding:14px;text-align:center;transition:border-color .15s,background .15s,box-shadow .15s;}
+  .cbx-cashcard:hover:not(:disabled){border-color:var(--green-dim);background:rgba(0,255,65,.04);}
+  .cbx-cashcard.is-on{border:2px solid var(--green);background:rgba(0,255,65,.08);box-shadow:0 0 14px rgba(0,255,65,.25);}
+  .cbx-cashcard:disabled{cursor:not-allowed;opacity:.35;}
+  .cbx-cashcard.is-on:disabled{opacity:1;cursor:default;}
+  .cbx-cashcard__t{color:var(--amber);font-size:var(--fs-xs);letter-spacing:2px;text-transform:uppercase;}
+  .cbx-cashcard__big{font-size:2.4rem;line-height:1;color:var(--green);display:flex;gap:8px;align-items:center;}
+  .cbx-cashcard__s{color:var(--text-dim);font-size:var(--fs-xs);line-height:1.4;}
+  .cbx-cash__die{display:inline-block;min-width:22px;text-align:center;border:1px solid var(--cyan);color:var(--cyan);padding:1px 4px;}
+  .cbx-cashcard .cbx-cash__die{font-size:1.6rem;min-width:38px;padding:4px 6px;}
+  .cbx-cash__row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:4px 0 8px 0;}
+  .cbx-cash__row label{color:var(--text-bright);font-size:var(--fs-sm);text-transform:none;letter-spacing:normal;}
+  .cbx-cash__row input[type=number]{width:90px;font-size:var(--fs-xl);text-align:center;}
+  .cbx-cashsum{display:grid;gap:6px;max-width:660px;margin-top:10px;border-top:1px solid #1a2a1a;padding-top:10px;}
+  .cbx-cashsum > div{display:flex;justify-content:space-between;gap:12px;font-size:var(--fs-sm);color:var(--text-dim);}
+  .cbx-cashsum .v{color:var(--text-bright);}
+  .cbx-cashsum .is-total{font-size:var(--fs-xl);color:var(--amber);letter-spacing:2px;text-transform:uppercase;}
+  .cbx-cashsum .is-total .v{color:var(--green);letter-spacing:normal;}
+  @media (max-width:640px){ .cbx-cashcards{grid-template-columns:1fr;} .cbx-cashcard{aspect-ratio:auto;min-height:130px;} }
 
   .cbx-skillfocus{display:flex;gap:8px;flex-wrap:wrap;margin:2px 0 6px 0;padding-left:2px;}
   .cbx-skillfocus input{flex:1;min-width:140px;background:var(--bg-input);border:1px solid #1a2a1a;
@@ -317,7 +339,7 @@
 const LETTERS = ["A","B","C","D","E"];
 const ATTRS = ["body","quickness","strength","charisma","intelligence","willpower"];
 const ALABEL = {body:"Body",quickness:"Quickness",strength:"Strength",charisma:"Charisma",intelligence:"Intelligence",willpower:"Willpower"};
-const STEPS = ["Case Priorities","Subject Classification","Physiological Baseline","Arcane Profile","Trained Capabilities","Asset Manifest","Contacts","Case File Summary"];
+const STEPS = ["Case Priorities","Subject Classification","Physiological Baseline","Arcane Profile","Trained Capabilities","Asset Manifest","Contacts","Cash on Hand","Case File Summary"];
 const CHARGEN_SKILL_MAX = 6;
 const LIFESTYLE_TIERS = ["Street","Squatter","Low","Middle","High","Luxury"];
 // SR2 p.245 monthly upkeep per tier; buying a lifestyle outright costs 100 months.
@@ -429,6 +451,7 @@ function freshState() {
     editId: null,     // re-editing a finished runner (?edit=) -- see the edit-mode block below
     contacts: [{ name:"", archetype:"", type:"Contact" }, { name:"", archetype:"", type:"Contact" }],
     languages: [],
+    cashRoll: null,   // SR2 p.46 3D6 x 1,000 starting cash: { mode: roll|average|manual, total, faces }
     identity: { handle:"", name:"", firstName:"", lastName:"", sex:"", age:"", archetype:"", archetypeCustom:"", nationality:"", lifestyle:"Street", lifestylePermanent:false, desc:"" },
     // Auto-generated mechanical notes for gear that grants an effect this sheet doesn't model as a
     // first-class field (e.g. a weapon-granting cyberware's damage code) -- see SITUATIONAL_NOTES
@@ -664,7 +687,84 @@ function programRowsHTML() {
 }
 function nuyenCommitted() { return nuyenSpent(); }
 function nuyenLeftover() { return Math.max(0, res().nuyen - nuyenSpent()); }
-function startingCash() { return Math.floor(nuyenLeftover() / 10); }
+// Unspent Resources become cash at 10:1; on top of that every runner starts with 3D6 x 1,000 nuyen
+// (SR2 p.46). The player settles the dice one way: the app rolls (once -- the roll is final), takes
+// the average (10.5 -> 10,500), or enters a roll made at the table (3-18).
+function resourceCash() { return Math.floor(nuyenLeftover() / 10); }
+const CASH_DICE_AVG = 10.5;
+function cashDice() {
+  const r = state.cashRoll;
+  if (!r || !r.mode) return null;
+  if (r.mode === "average") return CASH_DICE_AVG;
+  const n = Number(r.total);
+  return r.total != null && r.total !== "" && Number.isInteger(n) && n >= 3 && n <= 18 ? n : null;
+}
+function diceCash() { const d = cashDice(); return d == null ? 0 : Math.round(d * 1000); }
+function startingCash() { return resourceCash() + diceCash(); }
+const cashRolled = () => !!(state.cashRoll && state.cashRoll.mode === "roll" && Array.isArray(state.cashRoll.faces));
+function cashRollProblem() {
+  if (state.editId) return "";   // settled when the runner was made; a rebuild never changes it
+  const r = state.cashRoll;
+  if (!r || !r.mode) return "Settle the 3D6 x 1,000 nuyen starting cash: roll it, take the average, or enter your own roll.";
+  if (cashDice() == null) return r.mode === "manual" ? "Enter your 3D6 roll: a whole number from 3 to 18." : "Roll the 3D6 for starting cash.";
+  return "";
+}
+function cashChoiceText() {
+  const r = state.cashRoll || {};
+  if (cashDice() == null) return "";
+  if (r.mode === "roll") return `rolled ${r.faces.join(" + ")} = ${r.total}, ${money(diceCash())}`;
+  if (r.mode === "average") return `took the average (10.5), ${money(diceCash())}`;
+  return `entered a table roll of ${r.total}, ${money(diceCash())}`;
+}
+function cashSumHTML() {
+  return `<div class="cbx-cashsum">
+      <div><span class="k">Unspent Resources ${money(nuyenLeftover())} at 10:1</span><span class="v">${money(resourceCash())}</span></div>
+      <div><span class="k">3D6 x 1,000</span><span class="v" id="cbxDiceCash">${cashDice() != null ? money(diceCash()) : "--"}</span></div>
+      <div class="is-total"><span class="k">Cash on Hand</span><span class="v" id="cbxStartCash">${money(startingCash())}</span></div>
+    </div>`;
+}
+
+/* STEP 8 -- CASH ON HAND (SR2 p.46) */
+function stepCash() {
+  const intro = `<p class="cbx-p">Unspent Resources turn into cash at 10:1, and every runner also starts with
+    <strong>3D6 x 1,000 nuyen</strong>. Settle the dice one way. <span class="cbx-cite">(SR2 p.46)</span></p>`;
+  if (state.editId) {
+    const how = cashChoiceText();
+    return intro + `<p class="cbx-note">${how ? `At creation this runner ${esc(how)}.` : "The builder has no record of this runner's 3D6 roll (it was settled by hand)."}
+      A rebuild doesn't change it.</p>` + cashSumHTML();
+  }
+  const r = state.cashRoll || {};
+  const locked = cashRolled();
+  const card = (mode, title, big, sub) => {
+    const on = r.mode === mode;
+    return `<button type="button" class="cbx-cashcard${on ? " is-on" : ""}" data-cashmode="${mode}" aria-pressed="${on}" ${locked ? "disabled" : ""}>
+        <span class="cbx-cashcard__t">${title}</span><span class="cbx-cashcard__big"${mode === "manual" ? ` id="cbxManualBig"` : ""}>${big}</span>
+        <span class="cbx-cashcard__s">${sub}</span></button>`;
+  };
+  const manualSet = r.mode === "manual" && cashDice() != null;
+  const cards = card("roll", "Roll 3D6",
+      locked ? r.faces.map(f => `<span class="cbx-cash__die">${f}</span>`).join("") : "3D6",
+      locked ? `= ${r.total} &rarr; ${money(diceCash())}<br>The roll is final.` : "The app rolls once.<br>No re-roll.")
+    + card("average", "Take the Average", "10.5", money(CASH_DICE_AVG * 1000))
+    + card("manual", "Enter My Own Roll", manualSet ? String(r.total) : "3-18", "Rolled at the table");
+  const manualRow = r.mode === "manual"
+    ? `<div class="cbx-cash__row"><label for="cbxCashManual">Your 3D6 roll (3-18)</label>
+        <input type="number" id="cbxCashManual" min="3" max="18" step="1" value="${r.total != null ? esc(String(r.total)) : ""}" placeholder="3-18"></div>`
+    : "";
+  const msg = cashRollProblem();
+  return intro + `<div class="cbx-cashcards">${cards}</div>${manualRow}
+    <p class="cbx-note is-warn" id="cbxCashNote" ${msg ? "" : "hidden"}>${esc(msg)}</p>` + cashSumHTML();
+}
+// Typing a manual roll doesn't re-render (that would drop focus); update the totals in place.
+function refreshCashTotals() {
+  renderBudget();
+  const set = (id, html) => { const el = document.getElementById(id); if (el) el.innerHTML = html; };
+  set("cbxManualBig", cashDice() != null ? String(state.cashRoll.total) : "3-18");
+  set("cbxDiceCash", cashDice() != null ? money(diceCash()) : "--");
+  set("cbxStartCash", money(startingCash()));
+  const note = document.getElementById("cbxCashNote");
+  if (note) { note.textContent = cashRollProblem(); note.hidden = !note.textContent; }
+}
 function fpSpent() { return state.spells.reduce((s,x) => s + Number(x.force||0), 0) + fociFp(); }
 function fpBudget() { return res().fp || 0; }
 // Over-budget checks blocking a final commit (drafts may exceed; committing may not).
@@ -1745,13 +1845,15 @@ function stepFinish() {
       <div class="review-grid cbx-statgrid">
         <div class="rev-cell"><span class="k">Starting Cash</span><span class="v">${money(startingCash())}</span></div>
       </div>
-      <p class="cbx-summary__line">${money(nuyenLeftover())} unspent Resources convert to cash at 10:1 (SR2 p.46)</p>
+      <p class="cbx-summary__line">${money(nuyenLeftover())} unspent Resources convert to cash at 10:1 (${money(resourceCash())}), plus 3D6 x 1,000 (SR2 p.46)</p>
+      ${cashChoiceText() ? `<p class="cbx-summary__line">3D6 x 1,000: ${esc(cashChoiceText())}</p>` : ""}
       <p class="cbx-summary__line">Lifestyle: ${esc(id.lifestyle)}${lifestyleMonthly() > 0 ? (id.lifestylePermanent ? ` &mdash; permanent (${money(lifestylePermanentPrice())} paid up front)` : ` &mdash; ${money(lifestyleMonthly())}/month upkeep`) : ""}</p>
       <p class="cbx-summary__line">${state.skills.length} skills &middot; ${state.spells.length} spells &middot; ${state.powers.length} powers &middot;
         ${state.gear.weapons.length} weapons &middot; ${state.gear.armor.length} armor &middot; ${state.gear.cyber.length} cyber &middot; ${state.gear.bio.length} bio</p>
     </div>
     ${augSummaryHTML()}
     ${contactProblem() ? `<p class="cbx-note is-warn">${esc(contactProblem())} <a href="#" id="cbxGoContacts">Go to Contacts &rsaquo;</a></p>` : ""}
+    ${cashRollProblem() ? `<p class="cbx-note is-warn">${esc(cashRollProblem())} <a href="#" id="cbxGoCash">Go to Cash on Hand &rsaquo;</a></p>` : ""}
     ${state.magicType === "Adept" && powerProblem() ? `<p class="cbx-note is-warn">${esc(powerProblem())}</p>` : ""}
     <div class="cbx-finish-actions">
       ${state.editId || state.convertId ? "" : `<button type="button" class="btn btn-purple btn-submit" id="cbxSaveDraft">Save as Draft</button>`}
@@ -1768,7 +1870,7 @@ function stepFinish() {
 
 /* ---------- render ---------- */
 function renderStep() {
-  const fns = [stepPriorities, stepMetatype, stepAttributes, stepMagic, stepSkills, stepResources, stepContacts, stepFinish];
+  const fns = [stepPriorities, stepMetatype, stepAttributes, stepMagic, stepSkills, stepResources, stepContacts, stepCash, stepFinish];
   const body = document.getElementById("cbxStepBody");
   body.innerHTML = `<h3 class="cbx-h4" style="margin-top:0;font-size:var(--fs-md);color:var(--text-bright);letter-spacing:1px">
     Step ${state.step+1} - ${esc(STEPS[state.step])}</h3>` + fns[state.step]();
@@ -2150,12 +2252,44 @@ function wire() {
   root.querySelectorAll("[data-id]").forEach(el => el.oninput = () => { state.identity[el.dataset.id] = el.value; save(); if (el.dataset.id==="lifestyle" || el.dataset.id==="archetype") renderStep(); });
   const permEl = document.getElementById("cbxLifePerm");
   if (permEl) permEl.onchange = () => { state.identity.lifestylePermanent = permEl.checked; save(); render(); };
+  root.querySelectorAll("[data-cashmode]").forEach(el => el.onclick = async () => {
+    if (cashRolled()) return;   // the roll is final
+    const mode = el.dataset.cashmode;
+    if (mode === "roll") {
+      if (!await showConfirm("Roll 3D6 for starting cash? The roll is final: no re-roll, and no switching to the average or your own roll afterwards.", "Roll")) return;
+      const faces = Array.from(crypto.getRandomValues(new Uint32Array(3)), v => (v % 6) + 1);
+      state.cashRoll = { mode: "roll", faces, total: faces.reduce((a, b) => a + b, 0) };
+    } else if (!state.cashRoll || state.cashRoll.mode !== mode) {
+      state.cashRoll = { mode, total: null };
+    }
+    save(); render();
+    if (mode === "manual") { const inp = document.getElementById("cbxCashManual"); if (inp) inp.focus(); }
+  });
+  const cashManual = document.getElementById("cbxCashManual");
+  if (cashManual) {
+    cashManual.oninput = () => {
+      const v = cashManual.value.trim();
+      state.cashRoll = { mode: "manual", total: v === "" ? null : Number(v) };
+      save(); refreshCashTotals();
+    };
+    // On leaving the field, a number outside 3-18 is pulled back into range.
+    cashManual.onchange = () => {
+      const v = cashManual.value.trim();
+      if (v === "" || !Number.isFinite(Number(v))) return;
+      const n = Math.min(18, Math.max(3, Math.round(Number(v))));
+      cashManual.value = String(n);
+      state.cashRoll = { mode: "manual", total: n };
+      save(); refreshCashTotals();
+    };
+  }
   const submit = document.getElementById("cbxSubmit");
   if (submit) submit.onclick = commitDossier;
   const saveDraft = document.getElementById("cbxSaveDraft");
   if (saveDraft) saveDraft.onclick = saveAsDraft;
   const goContacts = document.getElementById("cbxGoContacts");
   if (goContacts) goContacts.onclick = (e) => { e.preventDefault(); state.step = STEPS.indexOf("Contacts"); save(); render(); };
+  const goCash = document.getElementById("cbxGoCash");
+  if (goCash) goCash.onclick = (e) => { e.preventDefault(); state.step = STEPS.indexOf("Cash on Hand"); save(); render(); };
 }
 
 /* ---------- commit ---------- */
@@ -2369,6 +2503,12 @@ async function commitDossier() {
   if (contactMsg) {
     status.className = "cbx-note is-warn";
     status.textContent = contactMsg;
+    return;
+  }
+  const cashMsg = cashRollProblem();
+  if (cashMsg) {
+    status.className = "cbx-note is-warn";
+    status.textContent = cashMsg;
     return;
   }
   const unbound = fociUnbound();
@@ -2680,7 +2820,8 @@ async function planEdit() {
   // Good Karma and nuyen are adjusted server-side; the Karma Pool and notes are the Dossier's.
   ["good_karma", "nuyen", "karma_pool", "notes"].forEach(k => delete body[k]);
   body.karma_refund = refund;
-  body.nuyen_delta = startingCash() - withState(orig, startingCash);
+  // Only the Resources half can move in a rebuild; the 3D6 x 1,000 was settled at creation.
+  body.nuyen_delta = resourceCash() - withState(orig, resourceCash);
   if (char.version != null) body.expected_version = char.version;
   const sendState = deepCopy(state);
   sendState.contacts.forEach(c => delete c.id);
@@ -2825,9 +2966,13 @@ async function saveAsDraft() {
   clearTimeout(_syncTimer);
   const ok = await doServerSync(true);
   if (ok) {
-    status.className = "cbx-note is-ok";
-    status.innerHTML = `Saved as draft #${esc(String(state.draftId))}. It stays off world-state; resume it from the ` +
-      `<a href="character-builder.html">builder's start page</a> whenever you're ready to promote it.`;
+    // Back to the intake page to pick a runner; the draft is listed there.
+    const who = state.identity.handle || "Unnamed Runner";
+    const id = state.draftId;
+    history.replaceState(null, "", "character-builder.html");
+    MY_DRAFTS = await apiFetch("/characters/drafts").then(r => r.ok ? r.json() : MY_DRAFTS).catch(() => MY_DRAFTS);
+    showLanding();
+    setModeBanner(`Saved <strong>${esc(who)}</strong> as draft #${esc(String(id))}. It stays off world-state; resume it below whenever you're ready to promote it.`);
   } else {
     status.className = "cbx-note is-warn";
     status.textContent = "Could not save the draft to the server. Your work is still saved in this browser; try again.";
@@ -2928,6 +3073,7 @@ function showWizard() {
 }
 function startNewRunner() {
   state = freshState(); shopFilter = ""; shopInspect = null;
+  setModeBanner("");
   localStorage.removeItem(KEY);
   clearTimeout(_syncTimer);   // no empty-draft sync until the player enters something
   history.replaceState(null, "", "character-builder.html");

@@ -75,7 +75,7 @@ def _step(pg, n):
 
 
 def _submit(pg):
-    _step(pg, 7)
+    _step(pg, 8)   # Case File Summary
     pg.locator("#cbxSubmit").click()
     pg.wait_for_timeout(400)
 
@@ -489,7 +489,7 @@ def test_adept_powers_feed_the_committed_attributes_reaction_and_initiative(_bro
     pg.goto(f"http://127.0.0.1:{_frontend_port}/character-builder.html?edit=7")
     pg.wait_for_selector("#cbxModeBanner:has-text('Rebuilding')", timeout=15000)
 
-    _step(pg, 7)
+    _step(pg, 8)   # Case File Summary
     cell = lambda k: pg.inner_text(f'.rev-cell:has(.k:text-is("{k}")) .v')
     assert cell("Strength") == "6"                               # base 4 + Improved Physical Attributes 2
     assert cell("Reaction") == "5"                               # (4+4)/2 + Increased Reaction 1
@@ -631,7 +631,7 @@ def test_rigging_gets_only_the_vcr_bonus(_browser, _frontend_port):
     pg.route("**/*", _rebuild_route([], char=char, build=build))
     pg.goto(f"http://127.0.0.1:{_frontend_port}/character-builder.html?edit=7")
     pg.wait_for_selector("#cbxModeBanner:has-text('Rebuilding')", timeout=15000)
-    _step(pg, 7)
+    _step(pg, 8)   # Case File Summary
     cell = lambda k: pg.inner_text(f'.rev-cell:has(.k:text-is("{k}")) .v')
     assert cell("Reaction") == "6 / 6"                          # physical 4 + Wired 2; rigging 4 + VCR 2
     assert cell("Initiative") == "2D6 / 2D6"                    # physical 1 + Wired 1; rigging 1 + VCR 1

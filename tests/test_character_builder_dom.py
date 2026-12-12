@@ -143,7 +143,7 @@ def page_and_errors(_browser, _frontend_port):
 def test_builder_boots_without_errors(page_and_errors):
     page, errors = page_and_errors
     assert errors == [], f"JS errors on boot: {errors}"
-    assert page.locator(".wstep-dot").count() == 8
+    assert page.locator(".wstep-dot").count() == 9
 
 
 def test_builder_walks_all_steps_buys_gear_and_commits(page_and_errors):
@@ -154,7 +154,7 @@ def test_builder_walks_all_steps_buys_gear_and_commits(page_and_errors):
     page.wait_for_timeout(80)
 
     # Walk every step via the rail; each must render a non-empty body.
-    for i in range(8):
+    for i in range(9):
         page.locator(f'.wstep-dot[data-step="{i}"]').click()
         page.wait_for_timeout(60)
         assert page.locator("#cbxStepBody").inner_text().strip() != ""
@@ -233,7 +233,7 @@ def test_builder_walks_all_steps_buys_gear_and_commits(page_and_errors):
     # Finish is blocked until the two starting contacts are picked (SR2 p.43): the Compliance
     # meter shows 0 / 2, the summary warns with a link to the Contacts step, and commit refuses.
     assert "0 / 2" in page.locator(".cbx-meter", has_text="Starting contacts").inner_text()
-    page.locator('.wstep-dot[data-step="7"]').click()
+    page.locator('.wstep-dot[data-step="8"]').click()
     page.wait_for_timeout(60)
     page.fill('[data-id="handle"]', "Testrunner")
     page.locator("#cbxSubmit").click()
@@ -266,7 +266,24 @@ def test_builder_walks_all_steps_buys_gear_and_commits(page_and_errors):
     page.locator('[data-delcontact="2"]').click()
     page.wait_for_timeout(40)
 
-    page.locator('.wstep-dot[data-step="7"]').click()
+    # Step 8, Cash on Hand: the 3D6 x 1,000 starting cash (SR2 p.46) must be settled before
+    # committing. The summary warns with a link here; taking the average adds 10,500.
+    page.locator('.wstep-dot[data-step="8"]').click()
+    page.wait_for_timeout(60)
+    page.locator("#cbxSubmit").click()
+    page.wait_for_timeout(100)
+    assert "3D6" in page.locator("#cbxSubmitStatus").inner_text()
+    page.locator("#cbxGoCash").click()
+    page.wait_for_timeout(60)
+    assert "CASH ON HAND" in page.locator("#cbxStepBody h3").inner_text().upper()
+    assert page.locator(".cbx-cashcard").count() == 3
+    money_of = lambda sel: int("".join(ch for ch in page.locator(sel).inner_text() if ch.isdigit()))
+    before = money_of("#cbxStartCash")
+    page.locator('[data-cashmode="average"]').click()
+    page.wait_for_timeout(60)
+    assert money_of("#cbxStartCash") == before + 10500
+
+    page.locator('.wstep-dot[data-step="8"]').click()
     page.wait_for_timeout(60)
     promotes: list[str] = []
     # A draft is created on the same /characters/dossier endpoint (is_draft true); only count promotions.
@@ -274,11 +291,12 @@ def test_builder_walks_all_steps_buys_gear_and_commits(page_and_errors):
             if r.method == "POST" and ("finalize-dossier" in r.url or r.url.endswith("/characters/dossier"))
             and not (r.post_data_json or {}).get("is_draft") else None)
 
-    # Save as Draft keeps the runner a draft: no promotion, a "saved as draft" note.
+    # Saving a draft (top bar, which stays in the wizard) promotes nothing; the later promote
+    # then finalizes that draft.
     assert page.locator("#cbxSubmit").inner_text().upper() == "PROMOTE TO WORLD"
-    page.locator("#cbxSaveDraft").click()
+    page.locator("#cbxSaveServer").click()
     page.wait_for_timeout(200)
-    assert "Saved as draft" in page.locator("#cbxSubmitStatus").inner_text()
+    assert "saved" in page.locator("#cbxSaveLabel").inner_text()
 
     # Promote asks first; cancelling sends nothing.
     page.locator("#cbxSubmit").click()
@@ -296,6 +314,33 @@ def test_builder_walks_all_steps_buys_gear_and_commits(page_and_errors):
     assert "Promoted to the world" in page.locator("#cbxSubmitStatus").inner_text()
     assert len(promotes) == 1 and "finalize-dossier" in promotes[0], promotes
     assert errors == [], f"JS errors during walkthrough: {errors}"
+
+
+def test_save_as_draft_returns_to_intake(_browser, _frontend_port):
+    ctx = _browser.new_context()
+    ctx.add_init_script("localStorage.setItem('sr_admin_token','tok'); localStorage.removeItem('sr2_dossier_v1'); sessionStorage.clear();")
+    pg = ctx.new_page()
+    errors: list[str] = []
+    pg.on("pageerror", lambda exc: errors.append(str(exc)))
+    pg.route("**/*", _route)
+    pg.goto(f"http://127.0.0.1:{_frontend_port}/character-builder.html")
+    pg.wait_for_selector("#cbxNewRunner", timeout=15000)
+    pg.locator("#cbxNewRunner").click()
+    pg.wait_for_selector(".cbx-priogrid", timeout=15000)
+    pg.locator('.wstep-dot[data-step="8"]').click()
+    pg.wait_for_timeout(60)
+    pg.fill('[data-id="handle"]', "Draftie")
+    pg.locator("#cbxSaveDraft").click()
+    pg.wait_for_selector("#cbxNewRunner", state="visible", timeout=5000)
+    assert not pg.locator(".md3-panes").is_visible()
+    assert "Saved Draftie as draft #1" in pg.inner_text("#cbxModeBanner")
+    assert pg.url.endswith("/character-builder.html")
+    # A new runner from there starts without the banner.
+    pg.locator("#cbxNewRunner").click()
+    pg.wait_for_timeout(60)
+    assert pg.inner_text("#cbxModeBanner").strip() == ""
+    assert errors == [], f"JS errors: {errors}"
+    ctx.close()
 
 
 # An existing PC returned by GET /characters/{id} for the convert path.
@@ -369,7 +414,11 @@ def test_builder_convert_hydrates_and_posts_convert_dossier(_browser, _frontend_
     # Convert mode banner is shown, and the char's priorities hydrated (all five set -> committable).
     assert "Converting" in pg.inner_text("#cbxModeBanner")
     # Commit -> should POST to the convert-dossier endpoint and report "Converted".
-    pg.locator('.wstep-dot[data-step="7"]').click()
+    pg.locator('.wstep-dot[data-step="7"]').click()     # Cash on Hand
+    pg.wait_for_timeout(80)
+    pg.locator('[data-cashmode="average"]').click()
+    pg.wait_for_timeout(40)
+    pg.locator('.wstep-dot[data-step="8"]').click()
     pg.wait_for_timeout(80)
     pg.locator("#cbxSubmit").click()
     pg.wait_for_timeout(200)
