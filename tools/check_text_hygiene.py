@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Fail on mojibake, UTF-8 BOM, or invalid UTF-8 in source text.
+"""Fail on mojibake, UTF-8 BOM, or invalid UTF-8 in source text, and on any non-ASCII
+character in frontend source (frontend/**/*.html, .js, .css).
 
-Legitimate Unicode (accented letters, currency signs, typographic
+Elsewhere, legitimate Unicode (accented letters, currency signs, typographic
 punctuation, etc.) is allowed as long as it's clean, correctly-encoded
-UTF-8. This only rejects text that shows signs of double-encoding
-corruption (e.g. UTF-8 bytes misread as Latin-1/cp1252 and re-saved),
-not non-ASCII content in general.
+UTF-8: only text that shows signs of double-encoding corruption (e.g. UTF-8
+bytes misread as Latin-1/cp1252 and re-saved) is rejected. The frontend is
+ASCII-only (AGENTS.md): entities in markup, \\uXXXX escapes in JavaScript.
 """
 
 from __future__ import annotations
@@ -48,6 +49,7 @@ EXCLUDED_DIRS = {
 # deliberate ASCII-repo trade-off: a legitimate accented proper noun in a .md/.txt (e.g. "Faure"
 # spelled with an accent) would also trip these, so keep prose ASCII or extend the allowlist.
 MOJIBAKE_MARKERS = ("\u00e2", "\u00c3", "\u00c2", "\ufffd")
+FRONTEND_ASCII_EXTENSIONS = {".html", ".js", ".css"}
 
 
 def parse_args() -> argparse.Namespace:
@@ -129,6 +131,16 @@ def check_file(path: Path) -> list[str]:
     for marker in MOJIBAKE_MARKERS:
         if marker in text:
             issues.append(f"mojibake marker found: {marker!r} (U+{ord(marker):04X})")
+
+    # Frontend source is ASCII-only (AGENTS.md): glyphs go in as HTML entities (&mdash;) in markup
+    # and \uXXXX escapes in JavaScript strings.
+    if "frontend" in path.parts and path.suffix.lower() in FRONTEND_ASCII_EXTENSIONS:
+        for lineno, line in enumerate(text.splitlines(), 1):
+            bad = next((ch for ch in line if ord(ch) > 127), None)
+            if bad is not None:
+                issues.append(f"line {lineno}: non-ASCII U+{ord(bad):04X} in frontend source "
+                              "(use an HTML entity or a \\u escape)")
+                break
 
     return issues
 

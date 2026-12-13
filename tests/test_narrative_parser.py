@@ -190,21 +190,21 @@ def test_world_context_finds_npcs_by_real_name(tmp_path):
     async def scenario():
         async with _database(tmp_path / "real.db") as sessions:
             async with sessions() as db:
-                runner = Character(name="Setter", is_pc=True)
-                minefield = Character(name="Minefield", is_pc=False, first_name="Margaret", last_name="Dunleavy")
+                runner = Character(name="Gristle", is_pc=True)
+                tripwire = Character(name="Tripwire", is_pc=False, first_name="Wendy", last_name="Okafor")
                 necktie = Character(name="Necktie", is_pc=False, first_name="Raymond", last_name="Ashworth")
-                quiet = Character(name="Spyglass", is_pc=False, first_name="Hollis", last_name="Grady")
-                db.add_all([runner, minefield, necktie, quiet])
+                quiet = Character(name="Periscope", is_pc=False, first_name="Amos", last_name="Pruitt")
+                db.add_all([runner, tripwire, necktie, quiet])
                 await db.commit()
                 runner_id = runner.id
             async with sessions() as db:
                 return await _parse_world_context(
-                    db, "Dunleavy signed the change orders; Raymond Ashworth paid for it.", [runner_id])
+                    db, "Okafor signed the change orders; Raymond Ashworth paid for it.", [runner_id])
 
     ctx = asyncio.run(scenario())
     # Named by last name or full real name (hidden or not -- the parser is GM-only); the real name
-    # rides along so the model can tie "Dunleavy" to Minefield.
+    # rides along so the model can tie "Okafor" to Tripwire.
     assert sorted(ctx["people"], key=lambda p: p["name"]) == [
-        {"name": "Minefield", "title": None, "organization_id": None, "real_name": "Margaret Dunleavy"},
         {"name": "Necktie", "title": None, "organization_id": None, "real_name": "Raymond Ashworth"},
+        {"name": "Tripwire", "title": None, "organization_id": None, "real_name": "Wendy Okafor"},
     ]

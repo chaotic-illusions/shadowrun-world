@@ -518,7 +518,7 @@ function _confirmNewToken(token) {
  *  gear-picker.js, character-builder.html) had quietly drifted to different formats (prefix vs.
  *  suffix, with/without a pinned locale) -- this is the one canonical version. */
 function money(n) {
-  return '¥' + (Number(n) || 0).toLocaleString('en-US');
+  return '\u00a5' + (Number(n) || 0).toLocaleString('en-US');
 }
 
 // The official runner archetypes -- the one list (their World State card colours key off these
@@ -1044,7 +1044,8 @@ function makeManageAutoSave(cfg) {
   }
   async function flush() {
     if (!live) return true;
-    if (timer || dirty) run();
+    // After a failed save, OK/close retries it (the edit is still unsaved) instead of doing nothing.
+    if (timer || dirty || !ok) run();
     return chain;
   }
   function cancel() { clearTimeout(timer); timer = null; live = false; dirty = false; }
@@ -1301,8 +1302,8 @@ function hasItem(gear, name){ return ((gear.cyber)||[]).some(g => g.n === name) 
 // hasItem() (scoped to cyber/bio only) can't see them -- a dedicated matrix-scanning check instead.
 function ownsCyberdeck(gear){ return ((gear.matrix)||[]).some(g => g.sub === 'Cyberdeck'); }
 const EYE_ITEMS = ['Rangefinder','Video Link','Optical Magnification','Electronic Magnification','Retinal Clock','Protective Covers','Eye Datajack','Optical Scanning Datajack','Optical Scanning Datajack Emitter','Eye Light System','BrightLight Addition','Eye Dart','Eye Gun','Laser Tracker','Tool Laser','Laser Designator'];
-// Ear enhancements go in either a full cyberear or a modified natural ear (SR2 core: "4,000¥ for
-// replacement, 2,000¥ for modification") -- one or the other, never both required.
+// Ear enhancements go in either a full cyberear or a modified natural ear (SR2 core: "4,000\u00a5 for
+// replacement, 2,000Y for modification") -- one or the other, never both required.
 const EAR_ITEMS = ['Damper','High Frequency Hearing','Low Frequency Hearing','Recorder','Select Sound Filter (Rating 1-5)','Hearing Amplification','Spatial Recognizer','Balance Augmenter'];
 const hasEarBase = g => hasItem(g,'Cyber Ear Replacement') || hasItem(g,'Ear Modification');
 const hasDatajack = g => hasItem(g,'Datajack') || hasItem(g,'Induction Datajack') || hasItem(g,'Eye Datajack');
@@ -1336,11 +1337,11 @@ const PREREQ = {
   'Shock Hand': req('a Cyber Limb arm', hasCyberArm),
   'Cyberarm Taser': req('a Cyber Limb arm', hasCyberArm),
   'CyberSquirt': req('a Cyber Limb arm', hasCyberArm),
-  'Cyber Limb — Built-In Smartlink': req('a Cyber Limb arm', hasCyberArm),
+  'Cyber Limb \u2014 Built-In Smartlink': req('a Cyber Limb arm', hasCyberArm),
   'Foot Anchor': req('a Cyber Limb leg', hasCyberLeg),
   'Hydraulic Jack': req('a Cyber Limb leg', hasCyberLeg),
   'Orientation System': req('a Cyber Limb (arm or leg)', g => hasCyberArm(g) || hasCyberLeg(g)),
-  'Cyber Limb — Built-In Device': req('a Cyber Limb (arm or leg)', g => hasCyberArm(g) || hasCyberLeg(g)),
+  'Cyber Limb \u2014 Built-In Device': req('a Cyber Limb (arm or leg)', g => hasCyberArm(g) || hasCyberLeg(g)),
   'Activesoft (General)': req('a Softlink and Skillwires', g => hasItem(g,'Softlink') && hasFamily(g,'skillwirePlus')),
   'Activesoft (Concentration)': req('a Softlink and Skillwires', g => hasItem(g,'Softlink') && hasFamily(g,'skillwirePlus')),
   'Activesoft (Specialization)': req('a Softlink and Skillwires', g => hasItem(g,'Softlink') && hasFamily(g,'skillwirePlus')),
@@ -1490,7 +1491,7 @@ function spellRollLines(sp, owned, magic){
   const force = owned ? Math.max(1, Number(owned.force) || 1) : null;
   const lines = [];
   if (sp.rng === 'Limited' || sp.rng === 'Extended') {
-    lines.push(`<b>Range:</b> roll ${force ? `${force} dice (Force)` : 'Force dice'} against Target Number 4. Successes × ${sp.rng === 'Extended' ? '10 × ' : ''}${magic ? `${magic} (Magic)` : 'Magic'} is the range in meters.`);
+    lines.push(`<b>Range:</b> roll ${force ? `${force} dice (Force)` : 'Force dice'} against Target Number 4. Successes \u00d7 ${sp.rng === 'Extended' ? '10 \u00d7 ' : ''}${magic ? `${magic} (Magic)` : 'Magic'} is the range in meters.`);
   }
   lines.push(`<b>Cast:</b> roll ${force ? `${force} dice (Force)` : 'Force dice'} plus any Magic Pool dice, at most your Magic Rating of them, against ${/^\d/.test(spellTN(sp)) ? 'TN ' : ''}${esc(spellTN(sp))}.`);
   const resist = spellResist(sp, force);
@@ -1517,19 +1518,19 @@ function spellRollLines(sp, owned, magic){
 // `magic` are numbers or null (unknown -- the line then names the stat instead of a value).
 const SPELL_ATTRS = /^(Body|Willpower|Intelligence|Quickness|Reaction|Strength|Charisma)$/;
 // Object Resistance Table (SR2 p.130), compact.
-const OBJECT_RESISTANCE = 'Object Resistance: Natural 3 · Low-tech 5 · High-tech 8 · Processed 10+';
-// "3d6 TN4. 6 × successes meters · single target": a Limited/Extended range is rolled for (Force
-// dice vs TN 4, successes × Magic meters, ×10 more for Extended), then the area it covers.
+const OBJECT_RESISTANCE = 'Object Resistance: Natural 3 \u00b7 Low-tech 5 \u00b7 High-tech 8 \u00b7 Processed 10+';
+// "3d6 TN4. 6 x successes meters - single target": a Limited/Extended range is rolled for (Force
+// dice vs TN 4, successes x Magic meters, x10 more for Extended), then the area it covers.
 function spellRange(sp, force, magic){
   const mg = magic ? String(magic) : 'Magic';
   const range = sp.rng === 'Limited' || sp.rng === 'Extended'
-    ? `${force ? `${force}d6` : 'Force d6'} TN4. ${mg} × ${sp.rng === 'Extended' ? '10 × ' : ''}successes meters`
-    : (SPELL_RANGE_LABEL[sp.rng] || sp.rng || '—');
+    ? `${force ? `${force}d6` : 'Force d6'} TN4. ${mg} \u00d7 ${sp.rng === 'Extended' ? '10 \u00d7 ' : ''}successes meters`
+    : (SPELL_RANGE_LABEL[sp.rng] || sp.rng || '\u2014');
   const area = sp.area === 'Single target' ? 'single target'
     : sp.area === 'Area effect' ? (magic ? `${magic}m radius` : 'Magic-meter radius')
     : sp.area === 'Self' ? (sp.rng === 'Self' ? '' : 'self')
     : String(sp.area || '').replace(/\bMagic\b/g, mg);
-  return area ? `${range} · ${area}` : range;
+  return area ? `${range} \u00b7 ${area}` : range;
 }
 // The caster's target number: "Target Willpower" when it is the target's Attribute, the barrier's
 // or spirit's Force for the Force (R) spells, the Object Resistance table spelled out.
@@ -1540,7 +1541,7 @@ function spellTN(sp){
   if (SPELL_ATTRS.test(core)) return `${resisted ? 'Target' : "Subject's"} ${core}`;
   if (core === 'Force' && resisted) return `${String(sp.resist || 'Target').split(/['\s]/)[0]}'s Force`;
   if (core === 'Object Resistance') return OBJECT_RESISTANCE;
-  return core || '—';
+  return core || '\u2014';
 }
 // The Spell Resistance Test for an (R) spell, or null when it is unresisted: the target rolls the
 // catalog's `resist` (else the Attribute in its target, else Willpower against mana and Body against
@@ -1557,22 +1558,22 @@ function spellResist(sp, force){
 // "4D" at a known Force (Physical when Force exceeds Magic), else the book's Drain Code.
 function spellDrainLabel(sp, force, magic){
   const drain = force ? spellDrainTest(sp, force, magic) : null;
-  if (!drain) return sp.drn || '—';
+  if (!drain) return sp.drn || '\u2014';
   return `${drain.tn}${drain.level === 'Wound' ? '(Wound Level)' : drain.level}${drain.physical ? ' Physical' : ''}`;
 }
 // Popup title -- the Force the spell is known at goes beside its name.
 function spellInfoTitle(name, owned){
-  return `// SPELL — ${name}${owned && owned.force ? ` · Force ${owned.force}` : ''}`;
+  return `// SPELL \u2014 ${name}${owned && owned.force ? ` \u00b7 Force ${owned.force}` : ''}`;
 }
 function spellInfoBody(sp, owned, magic){
   if (!sp) return '<p class="empty-state">No catalog data for this spell.</p>';
   const force = owned ? Math.max(1, Number(owned.force) || 1) : null;
   const effectList = (sp.effect || []).map(e => `<li>${esc(String(e))}</li>`).join('');
   return [
-    statRow('Category', esc(sp.cat ? sp.cat[0].toUpperCase() + sp.cat.slice(1) : '—')),
-    statRow('Type', esc(SPELL_TYPE_LABEL[sp.typ] || sp.typ || '—')),
+    statRow('Category', esc(sp.cat ? sp.cat[0].toUpperCase() + sp.cat.slice(1) : '\u2014')),
+    statRow('Type', esc(SPELL_TYPE_LABEL[sp.typ] || sp.typ || '\u2014')),
     statRow('Range', esc(spellRange(sp, force, magic))),
-    statRow('Duration', esc(spellDurationLabel(sp) || '—')),
+    statRow('Duration', esc(spellDurationLabel(sp) || '\u2014')),
     statRow('TN', esc(spellTN(sp))),
     statRow('Resist', esc(spellResist(sp, force) || 'None')),
     statRow('Damage', sp.dmg ? esc(sp.dmg) : ''),

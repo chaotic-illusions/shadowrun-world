@@ -22,7 +22,6 @@ async def endpoint(db: AsyncSession = Depends(get_db)):
 ### heat_calculator.py
 - `decay_heat(value, elapsed_days, accel=1.0)` -- exponential half-life by tier
 - `decay_pa(value, elapsed_days, accel=1.0)` -- same pattern for public awareness
-- `decay_standing(value, elapsed_days)` -- positive decays 1.5x slower than negative
 - `compute_ripple(org_id, delta, org_map)` -> list of `{org_id, delta}` at 40% magnitude, capped +/-2
 - `LYING_LOW_DECAY_ACCEL = 2.0` -- applied when character is lying low
 - Tiers: heat 0=Neutral,1-2=Noticed,3-4=Flagged,5-6=Wanted,7-8=Hot,9-10=Nova Hot

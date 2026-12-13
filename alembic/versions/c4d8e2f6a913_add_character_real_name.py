@@ -27,8 +27,8 @@ down_revision: Union[str, None] = "e8b2f4a6c013"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
-# "Det. Hollis 'Spyglass' Grady" -> ("Det. Hollis", "Spyglass", "Grady"). Needs a space on both sides
-# of the quoted alias, so "Rowena O'Malley" and "Cap'n Kluge" don't match.
+# "Det. Amos 'Periscope' Pruitt" -> ("Det. Amos", "Periscope", "Pruitt"). Needs a space on both sides
+# of the quoted alias, so "Moira O'Toole" and "Cap'n Kluge" don't match.
 _PACKED = re.compile(r"""^(.+?) (['"])([^'"]+)\2 (.+)$""")
 
 
@@ -81,18 +81,36 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # NPCs go back to the packed "First 'Alias' Last" name (their contact rows too) so no real name
-    # is lost; a runner's legal name is still in chargen_state.identity.name.
+    # Nothing a player can see may gain a hidden real name, and no real name is lost:
+    # - an NPC whose real name the players know goes back to the packed "First 'Alias' Last" name
+    #   (its contact rows too);
+    # - an NPC whose real name is still hidden keeps its alias, and the real name moves into its
+    #   GM-only notes;
+    # - a runner's real name goes back to chargen_state.identity.name, where the builder kept it.
     bind = op.get_bind()
     rows = bind.execute(sa.text(
-        "SELECT id, name, first_name, last_name FROM characters "
-        "WHERE is_pc = 0 AND (first_name IS NOT NULL OR last_name IS NOT NULL)"
+        "SELECT id, name, first_name, last_name, real_name_known, is_pc, notes, chargen_state FROM characters "
+        "WHERE first_name IS NOT NULL OR last_name IS NOT NULL"
     )).fetchall()
-    for char_id, name, first, last in rows:
-        packed = " ".join(p for p in ((first or "").strip(), f"'{name}'", (last or "").strip()) if p)
-        bind.execute(sa.text("UPDATE characters SET name = :n WHERE id = :id"), {"n": packed, "id": char_id})
-        bind.execute(sa.text("UPDATE contacts SET name = :n WHERE npc_id = :id AND name = :old"),
-                     {"n": packed, "id": char_id, "old": name})
+    for char_id, name, first, last, known, is_pc, notes, cg in rows:
+        real = " ".join(p for p in ((first or "").strip(), (last or "").strip()) if p)
+        if not real:
+            continue
+        if is_pc:
+            state = cg if isinstance(cg, dict) else json.loads(cg or "{}")
+            if isinstance(state, dict) and state:
+                state["identity"] = {**(state.get("identity") or {}), "name": real}
+                bind.execute(sa.text("UPDATE characters SET chargen_state = :cg WHERE id = :id"),
+                             {"cg": json.dumps(state), "id": char_id})
+        elif known:
+            packed = " ".join(p for p in ((first or "").strip(), f"'{name}'", (last or "").strip()) if p)
+            bind.execute(sa.text("UPDATE characters SET name = :n WHERE id = :id"), {"n": packed, "id": char_id})
+            bind.execute(sa.text("UPDATE contacts SET name = :n WHERE npc_id = :id AND name = :old"),
+                         {"n": packed, "id": char_id, "old": name})
+        else:
+            note = f"Real name (hidden from players): {real}"
+            bind.execute(sa.text("UPDATE characters SET notes = :n WHERE id = :id"),
+                         {"n": f"{notes}\n\n{note}" if (notes or "").strip() else note, "id": char_id})
     with op.batch_alter_table("characters") as batch_op:
         batch_op.drop_column("real_name_known")
         batch_op.drop_column("last_name")

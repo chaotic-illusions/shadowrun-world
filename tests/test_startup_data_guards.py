@@ -105,3 +105,41 @@ def test_adept_attrs_backfilled_once(tmp_path, monkeypatch):
             await engine.dispose()
 
     asyncio.run(scenario())
+
+
+def test_new_column_guards_bring_an_older_database_up_to_date(tmp_path, monkeypatch):
+    """A database from before the real-name, attribute-loss, run-Karma and Team Karma columns: the
+    startup guards add them (idempotently), and the full-ORM reads that need them then work."""
+    from sqlalchemy import select, text
+
+    from app.models.adventure_log import AdventureLog
+    from app.models.character import Character
+    from app.services.campaign import get_campaign_state
+
+    dropped = {"characters": ("first_name", "last_name", "real_name_known", "attribute_losses"),
+               "adventure_logs": ("karma_awards",), "campaign_state": ("team_karma",)}
+
+    async def scenario():
+        engine = _use_database(tmp_path / "old.db", monkeypatch)
+        try:
+            async with engine.begin() as conn:
+                await conn.run_sync(Base.metadata.create_all)
+                for table, columns in dropped.items():
+                    for column in columns:
+                        await conn.execute(text(f"ALTER TABLE {table} DROP COLUMN {column}"))
+            for _ in range(2):   # idempotent
+                await main._ensure_character_real_name_columns()
+                await main._ensure_character_attribute_losses_column()
+                await main._ensure_adventure_log_karma_awards_column()
+                await main._ensure_campaign_team_karma_column()
+            async with main.async_session() as db:
+                db.add(Character(name="Runner", is_pc=True))
+                await db.commit()
+                char = (await db.execute(select(Character))).scalars().one()
+                assert (char.first_name, char.real_name_known, char.attribute_losses) == (None, False, [])
+                assert (await db.execute(select(AdventureLog))).scalars().all() == []
+                assert (await get_campaign_state(db)).team_karma is not None
+        finally:
+            await engine.dispose()
+
+    asyncio.run(scenario())

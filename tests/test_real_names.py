@@ -39,24 +39,24 @@ def _ctx(token, admin=False):
     return {"is_admin": admin, "is_user": not admin, "user_token": token, "view_as_player": False}
 
 
-SETTER_PLAYER, OTHER, ADMIN = _ctx("setter-token"), _ctx("other-token"), _ctx(None, admin=True)
+GRISTLE_PLAYER, OTHER, ADMIN = _ctx("gristle-token"), _ctx("other-token"), _ctx(None, admin=True)
 
 
 async def _seed(db):
-    """Setter (Bigsby Fletcher) made Minefield (Margaret Dunleavy) at chargen; Leadbelly is
+    """Gristle (Tobias Marrow) made Tripwire (Wendy Okafor) at chargen; Ironside is
     another player's runner."""
-    setter = Character(name="Setter", is_pc=True, first_name="Bigsby", last_name="Fletcher",
-                       owner_token=hash_token("setter-token"))
-    leadbelly = Character(name="Leadbelly", is_pc=True, owner_token=hash_token("other-token"))
-    db.add_all([setter, leadbelly])
+    gristle = Character(name="Gristle", is_pc=True, first_name="Tobias", last_name="Marrow",
+                       owner_token=hash_token("gristle-token"))
+    ironside = Character(name="Ironside", is_pc=True, owner_token=hash_token("other-token"))
+    db.add_all([gristle, ironside])
     await db.flush()
-    minefield = Character(name="Minefield", is_pc=False, first_name="Margaret", last_name="Dunleavy",
-                          origin_pc_id=setter.id)
-    db.add(minefield)
+    tripwire = Character(name="Tripwire", is_pc=False, first_name="Wendy", last_name="Okafor",
+                          origin_pc_id=gristle.id)
+    db.add(tripwire)
     await db.flush()
-    db.add(Contact(owner_id=setter.id, npc_id=minefield.id, name="Minefield", contact_type="Contact", loyalty=1))
+    db.add(Contact(owner_id=gristle.id, npc_id=tripwire.id, name="Tripwire", contact_type="Contact", loyalty=1))
     await db.commit()
-    return SimpleNamespace(setter=setter.id, leadbelly=leadbelly.id, minefield=minefield.id)
+    return SimpleNamespace(gristle=gristle.id, ironside=ironside.id, tripwire=tripwire.id)
 
 
 def _run(tmp_path, name, scenario):
@@ -70,21 +70,21 @@ def _run(tmp_path, name, scenario):
 
 
 @pytest.mark.parametrize("first,last,known,expected", [
-    ("Bigsby", "Fletcher", True, "Bigsby 'Setter' Fletcher"),
-    ("Bigsby", "Fletcher", False, "Setter"),
-    ("Det. Hollis", "Grady", True, "Det. Hollis 'Setter' Grady"),
-    ("Bruno", None, True, "Bruno 'Setter'"),
-    (None, None, True, "Setter"),          # known but nothing to show: just the alias
-    ("  ", "", True, "Setter"),
+    ("Tobias", "Marrow", True, "Tobias 'Gristle' Marrow"),
+    ("Tobias", "Marrow", False, "Gristle"),
+    ("Det. Amos", "Pruitt", True, "Det. Amos 'Gristle' Pruitt"),
+    ("Bruno", None, True, "Bruno 'Gristle'"),
+    (None, None, True, "Gristle"),          # known but nothing to show: just the alias
+    ("  ", "", True, "Gristle"),
 ])
 def test_display_name(first, last, known, expected):
-    assert format_display_name("Setter", first, last, known) == expected
+    assert format_display_name("Gristle", first, last, known) == expected
 
 
 def test_hidden_real_name_reaches_only_gm_and_owners(tmp_path):
     async def scenario(db, ids):
-        for cid, real in ((ids.setter, ("Bigsby", "Fletcher")), (ids.minefield, ("Margaret", "Dunleavy"))):
-            for ctx in (ADMIN, SETTER_PLAYER):
+        for cid, real in ((ids.gristle, ("Tobias", "Marrow")), (ids.tripwire, ("Wendy", "Okafor"))):
+            for ctx in (ADMIN, GRISTLE_PLAYER):
                 got = await get_character(cid, ctx=ctx, db=db)
                 assert (got["first_name"], got["last_name"]) == real
             other = await get_character(cid, ctx=OTHER, db=db)
@@ -92,44 +92,44 @@ def test_hidden_real_name_reaches_only_gm_and_owners(tmp_path):
             listed = {c["id"]: c for c in await list_characters(None, None, None, ctx=OTHER, db=db)}[cid]
             assert (listed["first_name"], listed["last_name"]) == (None, None)
         # Everyone, the owner included, sees the alias as the display name while it's hidden.
-        assert (await get_character(ids.setter, ctx=SETTER_PLAYER, db=db))["display_name"] == "Setter"
-        assert (await get_character(ids.setter, ctx=OTHER, db=db))["display_name"] == "Setter"
+        assert (await get_character(ids.gristle, ctx=GRISTLE_PLAYER, db=db))["display_name"] == "Gristle"
+        assert (await get_character(ids.gristle, ctx=OTHER, db=db))["display_name"] == "Gristle"
     _run(tmp_path, "hidden", scenario)
 
 
 def test_owner_reveals_their_runner_and_their_contact(tmp_path):
     async def scenario(db, ids):
-        await update_character(ids.setter, CharacterUpdate(real_name_known=True), db, SETTER_PLAYER)
-        await update_character(ids.minefield, CharacterUpdate(real_name_known=True), db, SETTER_PLAYER)
-        runner = await get_character(ids.setter, ctx=OTHER, db=db)
-        assert (runner["first_name"], runner["display_name"]) == ("Bigsby", "Bigsby 'Setter' Fletcher")
-        contact = await get_character(ids.minefield, ctx=OTHER, db=db)
-        assert contact["display_name"] == "Margaret 'Minefield' Dunleavy"
+        await update_character(ids.gristle, CharacterUpdate(real_name_known=True), db, GRISTLE_PLAYER)
+        await update_character(ids.tripwire, CharacterUpdate(real_name_known=True), db, GRISTLE_PLAYER)
+        runner = await get_character(ids.gristle, ctx=OTHER, db=db)
+        assert (runner["first_name"], runner["display_name"]) == ("Tobias", "Tobias 'Gristle' Marrow")
+        contact = await get_character(ids.tripwire, ctx=OTHER, db=db)
+        assert contact["display_name"] == "Wendy 'Tripwire' Okafor"
         # Contact rows carry their NPC's display name, on both contact routes.
-        rows = await list_contacts(owner_id=ids.setter, organization_id=None, ctx=OTHER, db=db)
-        assert [c["display_name"] for c in rows] == ["Margaret 'Minefield' Dunleavy"]
-        assert rows[0]["name"] == "Minefield"
-        rows = await get_character_contacts(ids.setter, db=db, ctx=OTHER)
-        assert [c["display_name"] for c in rows] == ["Margaret 'Minefield' Dunleavy"]
+        rows = await list_contacts(owner_id=ids.gristle, organization_id=None, ctx=OTHER, db=db)
+        assert [c["display_name"] for c in rows] == ["Wendy 'Tripwire' Okafor"]
+        assert rows[0]["name"] == "Tripwire"
+        rows = await get_character_contacts(ids.gristle, db=db, ctx=OTHER)
+        assert [c["display_name"] for c in rows] == ["Wendy 'Tripwire' Okafor"]
         # And hiding it again takes it back from everyone else.
-        await update_character(ids.setter, CharacterUpdate(real_name_known=False), db, SETTER_PLAYER)
-        assert (await get_character(ids.setter, ctx=OTHER, db=db))["first_name"] is None
+        await update_character(ids.gristle, CharacterUpdate(real_name_known=False), db, GRISTLE_PLAYER)
+        assert (await get_character(ids.gristle, ctx=OTHER, db=db))["first_name"] is None
     _run(tmp_path, "reveal", scenario)
 
 
 def test_owner_edits_the_real_name(tmp_path):
     async def scenario(db, ids):
-        got = await update_character(ids.setter, CharacterUpdate(first_name="Bixby"), db, SETTER_PLAYER)
-        assert got["first_name"] == "Bixby"
-        got = await update_character(ids.minefield, CharacterUpdate(last_name="Dunleavy-Pike"), db, SETTER_PLAYER)
-        assert got["last_name"] == "Dunleavy-Pike"
+        got = await update_character(ids.gristle, CharacterUpdate(first_name="Tobin"), db, GRISTLE_PLAYER)
+        assert got["first_name"] == "Tobin"
+        got = await update_character(ids.tripwire, CharacterUpdate(last_name="Okafor-Pike"), db, GRISTLE_PLAYER)
+        assert got["last_name"] == "Okafor-Pike"
     _run(tmp_path, "edit", scenario)
 
 
 @pytest.mark.parametrize("field,value", [("real_name_known", True), ("first_name", "Mine")])
 def test_other_players_cannot_reveal_or_rename(tmp_path, field, value):
     async def scenario(db, ids):
-        for cid in (ids.setter, ids.minefield):
+        for cid in (ids.gristle, ids.tripwire):
             with pytest.raises(HTTPException) as exc:
                 await update_character(cid, CharacterUpdate(**{field: value}), db, OTHER)
             assert exc.value.status_code == 403
@@ -138,8 +138,8 @@ def test_other_players_cannot_reveal_or_rename(tmp_path, field, value):
 
 def test_gm_reveals_any_name(tmp_path):
     async def scenario(db, ids):
-        await update_character(ids.minefield, CharacterUpdate(real_name_known=True), db, ADMIN)
-        assert (await get_character(ids.minefield, ctx=OTHER, db=db))["last_name"] == "Dunleavy"
+        await update_character(ids.tripwire, CharacterUpdate(real_name_known=True), db, ADMIN)
+        assert (await get_character(ids.tripwire, ctx=OTHER, db=db))["last_name"] == "Okafor"
     _run(tmp_path, "gm", scenario)
 
 

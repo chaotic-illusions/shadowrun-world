@@ -1,6 +1,6 @@
 """A live PC always has a reputation row, and apply-changes never drops a change for want of one.
 
-Food Fight (run 1) exposed this: Oversight had no reputation row, so his reviewed heat and
+A first run exposed this: Oversight had no reputation row, so his reviewed heat and
 public-awareness changes came back as "No reputation record for character 1860" and were
 silently skipped while the other eleven applied.
 
@@ -41,7 +41,7 @@ async def _rep(sessions, pc_id):
 
 
 def test_apply_changes_creates_the_missing_reputation_row(tmp_path):
-    """The Food Fight regression: a PC with no row must still receive its changes."""
+    """The first-run regression: a PC with no row must still receive its changes."""
     async def scenario():
         async with _database(tmp_path / "missing.db") as sessions:
             async with sessions() as db:
@@ -75,7 +75,7 @@ def test_apply_changes_reuses_an_existing_row(tmp_path):
     async def scenario():
         async with _database(tmp_path / "existing.db") as sessions:
             async with sessions() as db:
-                pc = Character(name="Leadbelly", is_pc=True)
+                pc = Character(name="Ironside", is_pc=True)
                 db.add(pc)
                 await db.flush()
                 db.add(Reputation(character_id=pc.id, street_cred=4, heat=1))

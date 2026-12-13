@@ -624,3 +624,98 @@ def test_builder_caps_followers_at_five(_browser, _frontend_port):
     assert not pg.locator('[data-carch="2"] option[value="Bodyguard"]').is_disabled()
     assert errors == [], f"JS errors on the contacts step: {errors}"
     ctx.close()
+
+
+# -- Resuming drafts: hostile saved state, stale links, failed loads ------------------------------
+
+_HOSTILE_DRAFT = {
+    "prio": {"race": "E", "magic": "E", "attributes": "B", "skills": "A", "resources": "C"},
+    "identity": {"handle": "Hostile"},
+    # Anyone with the draft could write this state: it must never reach the page as markup.
+    "cashRoll": {"mode": "roll", "faces": ['<img src=x onerror="window.__xss=1">', 1, 1], "total": "<b>3</b>"},
+    "skills": [{"name": "Firearms", "rating": '<img src=x onerror="window.__xss=2">', "concs": [], "specs": []}],
+}
+
+
+def _resume_route(char, state=None, status=200):
+    def route(r):
+        path = r.request.url.split("?")[0]
+        if path.endswith((".js", ".css", ".html")) or "/fonts/" in path:
+            r.continue_()
+        elif path.endswith("/characters/9/chargen-state"):
+            r.fulfill(json={"state": state or {}})
+        elif path.endswith("/characters/9"):
+            r.fulfill(status=status, json=char if status == 200 else {"detail": "Character not found"})
+        else:
+            _route(r)
+    return route
+
+
+def _open(_browser, _frontend_port, query, route, local_state=None):
+    ctx = _browser.new_context()
+    seed = f"localStorage.setItem('sr2_dossier_v1', {local_state!r});" if local_state else ""
+    ctx.add_init_script("localStorage.clear(); sessionStorage.clear(); localStorage.setItem('sr_admin_token','tok');" + seed)
+    pg = ctx.new_page()
+    errors: list[str] = []
+    pg.on("pageerror", lambda exc: errors.append(str(exc)))
+    pg.route("**/*", route)
+    pg.goto(f"http://127.0.0.1:{_frontend_port}/character-builder.html?{query}")
+    return ctx, pg, errors
+
+
+def test_a_resumed_drafts_saved_state_cannot_inject_markup(_browser, _frontend_port):
+    char = {"id": 9, "name": "Hostile", "is_pc": True, "is_draft": True}
+    ctx, pg, errors = _open(_browser, _frontend_port, "resume=9", _resume_route(char, _HOSTILE_DRAFT))
+    pg.wait_for_selector("#cbxModeBanner:has-text('Resuming draft')", timeout=15000)
+    for step in (4, 7):
+        pg.locator(f'.wstep-dot[data-step="{step}"]').click()
+        pg.wait_for_timeout(80)
+        assert pg.locator("#cbxStepBody img").count() == 0
+    # The bad roll is no roll at all: the three choices are open again.
+    assert pg.locator('[data-cashmode="average"]').is_enabled()
+    assert pg.evaluate("window.__xss") is None
+    assert errors == [], f"JS errors: {errors}"
+    ctx.close()
+
+
+def test_a_failed_resume_starts_clean_at_the_intake_page(_browser, _frontend_port):
+    # This browser last had another runner open (a convert of #7): a dead link must not commit to it.
+    other = '{"convertId": 7, "identity": {"handle": "Someone Else"}}'
+    ctx, pg, errors = _open(_browser, _frontend_port, "resume=9", _resume_route({}, status=404), other)
+    pg.wait_for_selector("#cbxNewRunner", state="visible", timeout=15000)
+    assert "Could not load character 9" in pg.inner_text("#cbxModeBanner")
+    assert pg.url.endswith("/character-builder.html")
+    pg.locator("#cbxNewRunner").click()
+    pg.wait_for_selector(".cbx-priogrid", timeout=5000)
+    assert "Someone Else" not in pg.inner_text("body")
+    assert errors == [], f"JS errors: {errors}"
+    ctx.close()
+
+
+def test_a_resume_link_to_a_promoted_runner_opens_it_for_re_editing(_browser, _frontend_port):
+    char = {"id": 9, "name": "Done", "is_pc": True, "is_draft": False}
+    ctx, pg, _errors = _open(_browser, _frontend_port, "resume=9", _resume_route(char))
+    pg.wait_for_url("**/character-builder.html?edit=9", timeout=15000)
+    ctx.close()
+
+
+def test_promote_is_sent_once_and_leaves_no_resume_link(_browser, _frontend_port):
+    posts: list[str] = []
+    ctx, pg, errors = _open(_browser, _frontend_port, "convert=7", _convert_route)
+    pg.on("request", lambda r: posts.append(r.url) if r.method == "POST" and "convert-dossier" in r.url else None)
+    pg.wait_for_selector(".cbx-priogrid", timeout=15000)
+    pg.locator('.wstep-dot[data-step="7"]').click()
+    pg.wait_for_timeout(80)
+    pg.locator('[data-cashmode="average"]').click()
+    pg.locator('.wstep-dot[data-step="8"]').click()
+    pg.wait_for_timeout(80)
+    pg.locator("#cbxSubmit").dblclick()
+    pg.wait_for_selector("#cbxSubmitStatus:has-text('Converted')", timeout=5000)
+    assert len(posts) == 1
+    assert not pg.locator("#cbxSubmit").is_visible()          # nothing left to send again
+    pg.locator('.wstep-dot[data-step="8"]').click()           # re-rendering the step keeps it hidden
+    pg.wait_for_timeout(80)
+    assert not pg.locator("#cbxSubmit").is_visible()
+    assert pg.url.endswith("/character-builder.html")
+    assert errors == [], f"JS errors: {errors}"
+    ctx.close()

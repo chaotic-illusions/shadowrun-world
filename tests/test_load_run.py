@@ -1,12 +1,15 @@
-"""tools/load_run.py: the template parses, and the payload builders turn a write-up into the
-records the API expects (no network)."""
+"""tools/load_run.py: the template parses, the payload builders turn a write-up into the records
+the API expects, and load()/main() write only what they should (against a fake site)."""
 
+import json
 import tomllib
 from pathlib import Path
 
+import httpx
 import pytest
 
-from tools.load_run import LoadError, build_changes, build_gm_notes, discord_line, knock_ons
+from tools import load_run
+from tools.load_run import LoadError, Site, build_changes, build_gm_notes, discord_line, knock_ons, load
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -78,3 +81,68 @@ def test_discord_line_is_one_line():
                     "Karma (already on your Dossier): Cascade 4, Johnny 5.")
     assert "\n" not in line
     assert discord_line({"title": "Quiet Night"}, {}) == "**Quiet Night**"
+
+
+# -- load() and main() against a fake site (httpx.MockTransport) ---------------------------------
+
+CFG = {
+    "run": {"title": "Night Shift", "session_date": "2026-12-01", "outcome": "success",
+            "objective": "Get in.", "result": "Got out.", "runners": ["Ace"]},
+    "rename": [{"character": "Rook", "to": "Ace"}],
+    "karma": {"Ace": 4},
+}
+
+
+def _site(dry_run=False, runs=(), fail=None):
+    """A Site whose requests go to a fake server; returns it and the list of (method, path, body)."""
+    sent = []
+    data = {"/runs/": [{"title": t} for t in runs], "/characters/": [{"id": 7, "name": "Rook", "is_pc": True}],
+            "/organizations/": [], "/locations/": []}
+
+    def handler(request: httpx.Request):
+        body = json.loads(request.content) if request.content else None
+        sent.append((request.method, request.url.path, body))
+        if fail and (request.method, request.url.path) == fail:
+            return httpx.Response(500, text="boom")
+        if request.method == "GET":
+            return httpx.Response(200, json=data[request.url.path])
+        if request.url.path == "/runs/":
+            return httpx.Response(201, json={"id": 42, "run_number": 3})
+        return httpx.Response(200, json={})
+
+    site = Site("http://127.0.0.1:8766", "token", dry_run)
+    site.client = httpx.Client(base_url="http://127.0.0.1:8766", transport=httpx.MockTransport(handler))
+    return site, sent
+
+
+def test_a_dry_run_writes_nothing():
+    site, sent = _site(dry_run=True)
+    load(CFG, site)
+    assert {m for m, _p, _b in sent} == {"GET"}
+
+
+def test_a_second_load_stops_at_the_title_before_writing():
+    site, sent = _site(runs=["night  SHIFT"])
+    with pytest.raises(LoadError, match="already exists"):
+        load(CFG, site)
+    assert {m for m, _p, _b in sent} == {"GET"}
+
+
+def test_karma_goes_to_the_renamed_runner_on_the_logged_run():
+    site, sent = _site()
+    load(CFG, site)
+    writes = [(m, p, b) for m, p, b in sent if m != "GET"]
+    assert writes[0] == ("PATCH", "/characters/7", {"name": "Ace"})
+    assert ("PUT", "/runs/42/karma", {"awards": {"7": 4}}) in writes
+
+
+def test_a_failure_after_the_run_is_logged_says_so():
+    site, _ = _site(fail=("PUT", "/runs/42/karma"))
+    with pytest.raises(LoadError, match=r"WAS logged \(run #3, id 42\)"):
+        load(CFG, site)
+
+
+def test_a_non_local_site_needs_live(monkeypatch, tmp_path):
+    monkeypatch.setenv("SR_ADMIN_TOKEN", "token")
+    monkeypatch.setattr("sys.argv", ["load_run.py", str(tmp_path / "x.toml"), "--base", "https://example.org"])
+    assert load_run.main() == 2

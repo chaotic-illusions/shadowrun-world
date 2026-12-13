@@ -382,14 +382,15 @@ def build_fields(c, contacts, primary_vehicle=None, legal_name=None, assume_ri=0
     # Identity ---------------------------------------------------------------
     handle = c.get("name") or "Unnamed"
     # The real name is the record's first_name/last_name (edited on the Dossier and in the builder);
-    # derive it from the record so every caller (web endpoint or CLI) renders identical content. A
-    # record from before those columns falls back to the builder's old chargen_state.identity.name.
+    # derive it from the record so every caller (web endpoint or CLI) renders identical content. Only
+    # a record from before those columns existed (no keys at all) falls back to the builder's old
+    # chargen_state.identity.name -- a name cleared on the Dossier stays cleared.
     # An explicit legal_name arg still overrides (CLI --legal-name).
     if not legal_name:
         legal_name = " ".join(
             p for p in ((c.get("first_name") or "").strip(), (c.get("last_name") or "").strip()) if p
         ) or None
-    if not legal_name:
+    if not legal_name and "first_name" not in c and "last_name" not in c:
         _cg = c.get("chargen_state")
         if isinstance(_cg, dict):
             legal_name = (((_cg.get("identity") or {}).get("name")) or "").strip() or None

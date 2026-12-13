@@ -128,7 +128,7 @@ def test_origin_pc_id_backfills_runner_contacts(tmp_path):
     with sqlite3.connect(database) as db:
         cols = "name, is_pc, race, show_background, contact_skills, connection, is_active, created_at, updated_at"
         vals = "'Human', 0, '[]', 1, 1, '2026-10-01', '2026-10-01'"
-        db.execute(f"INSERT INTO characters (id, {cols}) VALUES (1, 'Leadbelly', 1, {vals})")
+        db.execute(f"INSERT INTO characters (id, {cols}) VALUES (1, 'Ironside', 1, {vals})")
         for npc_id, name in ((10, "Chopper"), (11, "Patch"), (12, "Johnson")):
             db.execute(f"INSERT INTO characters (id, {cols}) VALUES (?, ?, 0, {vals})", (npc_id, name))
         contact_cols = "owner_id, npc_id, name, contact_type, loyalty, connection, is_active"
@@ -242,30 +242,38 @@ def test_real_names_split_out_of_names(tmp_path):
     with sqlite3.connect(database) as db:
         cols = "name, is_pc, race, show_background, contact_skills, connection, is_active, created_at, updated_at"
         vals = "'Human', 0, '[]', 1, 1, '2026-12-04', '2026-12-04'"
-        db.execute(f"INSERT INTO characters (id, {cols}, chargen_state) VALUES (1, 'Setter', 1, {vals}, ?)",
-                   (json.dumps({"identity": {"name": "Bigsby Fletcher"}}),))
+        db.execute(f"INSERT INTO characters (id, {cols}, chargen_state) VALUES (1, 'Gristle', 1, {vals}, ?)",
+                   (json.dumps({"identity": {"name": "Tobias Marrow"}}),))
         db.execute(f"INSERT INTO characters (id, {cols}, chargen_state) VALUES (2, 'The Wall', 1, {vals}, ?)",
                    (json.dumps({"identity": {"name": "Bruno"}}),))
-        for npc_id, name in ((10, "Det. Hollis 'Spyglass' Grady"), (11, "Rowena O'Malley"), (12, "Harry")):
+        for npc_id, name in ((10, "Det. Amos 'Periscope' Pruitt"), (11, "Moira O'Toole"), (12, "Benny")):
             db.execute(f"INSERT INTO characters (id, {cols}) VALUES (?, ?, 0, {vals})", (npc_id, name))
         db.execute("INSERT INTO contacts (owner_id, npc_id, name, contact_type, loyalty, connection, is_active) "
-                   "VALUES (1, 10, 'Det. Hollis ''Spyglass'' Grady', 'Contact', 1, 1, 1)")
+                   "VALUES (1, 10, 'Det. Amos ''Periscope'' Pruitt', 'Contact', 1, 1, 1)")
     _alembic(database, "upgrade", "c4d8e2f6a913")
     with sqlite3.connect(database) as db:
         rows = {r[0]: r[1:] for r in db.execute(
             "SELECT id, name, first_name, last_name, real_name_known FROM characters")}
         contact = db.execute("SELECT name FROM contacts").fetchone()[0]
     # A runner's legal name leaves the builder state, still hidden.
-    assert rows[1] == ("Setter", "Bigsby", "Fletcher", 0)
+    assert rows[1] == ("Gristle", "Tobias", "Marrow", 0)
     assert rows[2] == ("The Wall", "Bruno", None, 0)
     # A packed NPC name splits, stays known (it was already shown to everyone) and its contact
     # row takes the alias; an apostrophe in a plain name isn't an alias.
-    assert rows[10] == ("Spyglass", "Det. Hollis", "Grady", 1)
-    assert rows[11] == ("Rowena O'Malley", None, None, 0)
-    assert rows[12] == ("Harry", None, None, 0)
-    assert contact == "Spyglass"
-    # Downgrade packs NPC names back so no real name is lost.
+    assert rows[10] == ("Periscope", "Det. Amos", "Pruitt", 1)
+    assert rows[11] == ("Moira O'Toole", None, None, 0)
+    assert rows[12] == ("Benny", None, None, 0)
+    assert contact == "Periscope"
+    # The GM gives Benny a hidden real name after the upgrade.
+    with sqlite3.connect(database) as db:
+        db.execute("UPDATE characters SET first_name = 'Wanda', last_name = 'Pike', notes = 'Fixer.' WHERE id = 12")
+    # Downgrade packs known NPC names back so no real name is lost; a hidden one stays off the
+    # public name (it goes to the GM notes), and a runner's goes back to the builder state.
     _alembic(database, "downgrade", "e8b2f4a6c013")
     with sqlite3.connect(database) as db:
-        assert db.execute("SELECT name FROM characters WHERE id = 10").fetchone()[0] == "Det. Hollis 'Spyglass' Grady"
-        assert db.execute("SELECT name FROM contacts").fetchone()[0] == "Det. Hollis 'Spyglass' Grady"
+        assert db.execute("SELECT name FROM characters WHERE id = 10").fetchone()[0] == "Det. Amos 'Periscope' Pruitt"
+        assert db.execute("SELECT name FROM contacts").fetchone()[0] == "Det. Amos 'Periscope' Pruitt"
+        name, notes = db.execute("SELECT name, notes FROM characters WHERE id = 12").fetchone()
+        assert name == "Benny" and notes == "Fixer.\n\nReal name (hidden from players): Wanda Pike"
+        state = json.loads(db.execute("SELECT chargen_state FROM characters WHERE id = 1").fetchone()[0])
+        assert state["identity"]["name"] == "Tobias Marrow"

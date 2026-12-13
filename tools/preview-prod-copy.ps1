@@ -41,6 +41,9 @@ foreach ($f in 'shadowrun.db', 'shadowrun.db-wal', 'shadowrun.db-shm') {
 }
 Write-Host "Copied prod database to $dest"
 
+# The calling shell's own settings, put back when the preview stops (a .ps1 changes its caller's env).
+$prevDbUrl = $env:DATABASE_URL
+$prevBootstrap = $env:BOOTSTRAP_ADMIN_KEY
 $env:DATABASE_URL = 'sqlite+aiosqlite:///' + ((Join-Path $dest 'shadowrun.db') -replace '\\', '/')
 Remove-Item Env:BOOTSTRAP_ADMIN_KEY -ErrorAction SilentlyContinue
 
@@ -57,4 +60,6 @@ try {
     & (Join-Path $repo '.venv\Scripts\python.exe') -m uvicorn app.main:app --host 127.0.0.1 --port $Port
 } finally {
     Pop-Location
+    if ($null -eq $prevDbUrl) { Remove-Item Env:DATABASE_URL -ErrorAction SilentlyContinue } else { $env:DATABASE_URL = $prevDbUrl }
+    if ($null -ne $prevBootstrap) { $env:BOOTSTRAP_ADMIN_KEY = $prevBootstrap }
 }

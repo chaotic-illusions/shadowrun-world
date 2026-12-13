@@ -176,7 +176,9 @@ def test_only_an_admin_in_admin_view_can_edit_over_http(tmp_path):
                                               ("PATCH", f"/news/{item}", {"headline": "x"}),
                                               ("DELETE", f"/news/{item}", None),
                                               ("GET", "/news/outlets", None),
-                                              ("POST", "/news/outlets", {"name": "Z"})):
+                                              ("POST", "/news/outlets", {"name": "Z"}),
+                                              ("PATCH", "/news/outlets/1", {"name": "Z"}),
+                                              ("DELETE", "/news/outlets/1", None)):
                     status = client.request(method, path, headers=headers, json=payload).status_code
                     assert status in (401, 403), (method, path, headers, status)
                     _attempts.clear()  # failed guesses would otherwise trip the backoff (429)

@@ -160,6 +160,10 @@ class DossierRebuild(CharacterCreate):
 
 class CharacterUpdate(BaseModel):
     model_config = ConfigDict(extra='forbid')
+    # Optimistic lock: the version the client read. When sent and the row has moved on (Karma
+    # awarded, an attribute loss recorded, another tab's edit), the PATCH is refused with 409
+    # instead of writing absolute values computed from a stale copy.
+    expected_version: Optional[int] = Field(default=None, ge=0)
     name: Optional[str] = Field(default=None, max_length=200)
     first_name: Optional[str] = Field(default=None, max_length=100)
     last_name: Optional[str] = Field(default=None, max_length=100)

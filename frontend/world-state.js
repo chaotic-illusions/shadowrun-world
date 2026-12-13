@@ -407,7 +407,7 @@ function realNameRow(char, toggleFn) {
   if (!real) return '';
   const canToggle = isAdminMode() || (char.is_pc ? _myCharIds.has(char.id) : _myCharIds.has(char.origin_pc_id));
   const btn = canToggle
-    ? `<button class="npc-reveal-btn" onclick="${toggleFn}(${char.id},'real_name_known',${!!char.real_name_known})">${char.real_name_known ? '⊙ Hide real name' : '◌ Reveal real name'}</button>`
+    ? `<button class="npc-reveal-btn" onclick="${toggleFn}(${char.id},'real_name_known',${!!char.real_name_known})">${char.real_name_known ? '\u2299 Hide real name' : '\u25cc Reveal real name'}</button>`
     : '';
   const status = char.real_name_known ? '' : ' <span class="dim-label" style="display:inline">(hidden)</span>';
   return `<div class="cc-org mb-12" style="display:flex;align-items:center;justify-content:space-between;gap:8px">
@@ -430,7 +430,8 @@ async function patchRevealFlag(charId, field, currentState) {
 }
 
 async function toggleDataReveal(charId, field, currentState) {
-  await npcSaver.flush();
+  // An unsaved edit stays in the form (with its error showing) rather than being rebuilt away.
+  if (!await npcSaver.flush()) return;
   if (await patchRevealFlag(charId, field, currentState)) {
     openNpcModal(charId);
     if (field === 'real_name_known') loadAll();
@@ -439,7 +440,7 @@ async function toggleDataReveal(charId, field, currentState) {
 
 // Same as toggleDataReveal but refreshes the PC dossier modal instead of the NPC modal.
 async function togglePcReveal(charId, field, currentState) {
-  await charEditSaver.flush();
+  if (!await charEditSaver.flush()) return;
   if (await patchRevealFlag(charId, field, currentState)) {
     openCharEditModal(charId);
     if (field === 'real_name_known') loadAll();
@@ -1747,13 +1748,6 @@ function closeOrgEditModal() {
   wsReloadIfSaved();
 }
 
-function setOeReadOnly(isReadOnly) {
-  const body = document.getElementById('orgEditBody');
-  body.querySelectorAll('input:not([type=checkbox]), textarea').forEach(el => { el.readOnly = isReadOnly; });
-  body.querySelectorAll('select').forEach(el => { el.disabled = isReadOnly; });
-  document.getElementById('orgEditFoot').style.display = isReadOnly ? 'none' : '';
-}
-
 function buildOrgEditPayload() {
   const name = document.getElementById('oe-name').value.trim();
   const payload = {
@@ -2232,7 +2226,7 @@ function editTeamKarma() {
     let value = _teamKarma;
     if (!Number.isNaN(v) && v !== _teamKarma) {
       try {
-        const res = await apiFetch(`${API}/campaign/team-karma`, { method: 'PUT', body: JSON.stringify({ team_karma: v }) });
+        const res = await apiFetch(`${API}/campaign/team-karma`, { method: 'PUT', body: JSON.stringify({ team_karma: v, expected: _teamKarma }) });
         if (!res.ok) await apiThrow(res);
         value = (await res.json()).team_karma;
       } catch (e) {

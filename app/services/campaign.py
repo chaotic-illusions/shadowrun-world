@@ -59,9 +59,20 @@ async def advance_clock(db: AsyncSession, days: int) -> int:
     return new_tick
 
 
-async def set_team_karma(db: AsyncSession, value: int) -> int:
-    """Set the team's Karma Pool and return it."""
+TEAM_KARMA_MAX = 999   # the TeamKarma schema's bound; donations stop here too
+
+
+async def set_team_karma(db: AsyncSession, value: int, expected: int | None = None) -> int | None:
+    """Set the team's Karma Pool and return it. With ``expected`` (the value the GM was editing),
+    the write happens only if the pool still holds it -- a donation made meanwhile returns None
+    instead of being overwritten."""
     await get_campaign_state(db)
-    await db.execute(update(CampaignState).where(CampaignState.id == 1).values(team_karma=value))
+    q = update(CampaignState).where(CampaignState.id == 1)
+    if expected is not None:
+        q = q.where(CampaignState.team_karma == expected)
+    result = await db.execute(q.values(team_karma=value))
+    if result.rowcount != 1:
+        await db.rollback()
+        return None
     await db.commit()
     return value

@@ -74,6 +74,12 @@ def _step(pg, n):
     pg.wait_for_timeout(120)
 
 
+def _confirm(pg):
+    """Click Save Changes and wait for the save to answer (not a fixed sleep)."""
+    pg.locator("#cbxEditConfirm").click()
+    pg.wait_for_selector("#cbxSubmitStatus.is-ok, #cbxSubmitStatus.is-warn", timeout=5000)
+
+
 def _submit(pg):
     _step(pg, 8)   # Case File Summary
     pg.locator("#cbxSubmit").click()
@@ -125,8 +131,7 @@ def test_rebuild_loads_current_runner_refunds_raises_and_keeps_the_baseline(_bro
     assert "+10" in review and "+18" in review                # Body (recorded), Firearms (priced)
     assert "Car Y" in review and "Doc Holliday" in review and "Big Mike" in review
     assert "30" in review                                     # Good Karma 2 -> 30
-    pg.locator("#cbxEditConfirm").click()
-    pg.wait_for_timeout(500)
+    _confirm(pg)
 
     assert len(posts) == 1, pg.inner_text("#cbxSubmitStatus")
     sent = posts[0]
@@ -170,8 +175,7 @@ def test_rebuild_allows_the_buddies_the_runner_already_had(_browser, _frontend_p
     assert pg.locator('[data-ctype="0"] option[value="Buddy"]').is_disabled()      # no third Buddy
     _submit(pg)
     assert pg.locator("#cbxEditConfirm").count() == 1, pg.inner_text("#cbxSubmitStatus")
-    pg.locator("#cbxEditConfirm").click()
-    pg.wait_for_timeout(400)
+    _confirm(pg)
     assert [c["contact_type"] for c in posts[0]["contacts"]] == ["Contact", "Buddy", "Buddy"]
     assert errors == [], f"JS errors during the rebuild: {errors}"
     ctx.close()
@@ -259,8 +263,7 @@ def test_rebuild_keeps_dropped_creation_picks_and_caps_the_refund(_browser, _fro
     assert "Interrogation" not in review and "Firearms" not in review   # creation picks: nothing to change or refund
     assert "Stealth" in review and "Willpower" in review
     assert "price at 11" in review and "only spent 6" in review
-    pg.locator("#cbxEditConfirm").click()
-    pg.wait_for_timeout(400)
+    _confirm(pg)
 
     sent = posts[0]
     DossierRebuild(**sent)
@@ -361,8 +364,7 @@ def test_improved_ability_is_rated_priced_by_skill_and_capped_by_combat_skill(_b
     pg.locator('[data-powerlvl="0"][data-d="-1"]').click()
     _submit(pg)
     assert pg.locator("#cbxEditConfirm").count() == 1, pg.inner_text("#cbxSubmitStatus")
-    pg.locator("#cbxEditConfirm").click()
-    pg.wait_for_timeout(400)
+    _confirm(pg)
     sent = posts[0]
     DossierRebuild(**sent)
     assert [(p["skill"], p["lvl"], p["rated"], p["pp"]) for p in sent["adept_powers"]] == [
@@ -502,8 +504,7 @@ def test_adept_powers_feed_the_committed_attributes_reaction_and_initiative(_bro
     pg.locator('[data-powerlvl="0"][data-d="1"]').click()       # Improved Physical Attributes 3
     _submit(pg)
     assert pg.locator("#cbxEditConfirm").count() == 1, pg.inner_text("#cbxSubmitStatus")
-    pg.locator("#cbxEditConfirm").click()
-    pg.wait_for_timeout(400)
+    _confirm(pg)
     sent = posts[0]
     assert sent["strength"] == 7
     assert sent["chargen_state"]["base"]["strength"] == 4       # attribute points bought only the base
@@ -547,8 +548,7 @@ def test_builder_spell_fetish_toggle_and_foci_bind_to_real_picks(_browser, _fron
     pg.select_option(sel, "health")
     _submit(pg)
     assert pg.locator("#cbxEditConfirm").count() == 1, pg.inner_text("#cbxEditReview")
-    pg.locator("#cbxEditConfirm").click()
-    pg.wait_for_timeout(400)
+    _confirm(pg)
     sent = posts[0]
     assert [s.get("fetish", False) for s in sent["spells"]] == [False, True]
     assert sent["gear"]["foci"][0]["applies"] == "health"
@@ -635,5 +635,45 @@ def test_rigging_gets_only_the_vcr_bonus(_browser, _frontend_port):
     cell = lambda k: pg.inner_text(f'.rev-cell:has(.k:text-is("{k}")) .v')
     assert cell("Reaction") == "6 / 6"                          # physical 4 + Wired 2; rigging 4 + VCR 2
     assert cell("Initiative") == "2D6 / 2D6"                    # physical 1 + Wired 1; rigging 1 + VCR 1
+    assert errors == [], f"JS errors: {errors}"
+    ctx.close()
+
+
+def _open_rebuild(_browser, _frontend_port, posts, **route_kw):
+    ctx = _browser.new_context()
+    ctx.add_init_script("localStorage.clear(); sessionStorage.clear(); localStorage.setItem('sr_admin_token','tok');")
+    pg = ctx.new_page()
+    errors: list[str] = []
+    pg.on("pageerror", lambda exc: errors.append(str(exc)))
+    pg.route("**/*", _rebuild_route(posts, **route_kw))
+    pg.goto(f"http://127.0.0.1:{_frontend_port}/character-builder.html?edit=7")
+    pg.wait_for_selector("#cbxModeBanner:has-text('Rebuilding')", timeout=15000)
+    return ctx, pg, errors
+
+
+@pytest.mark.skipif(sync_playwright is None, reason="playwright not installed")
+def test_an_edit_after_review_drops_the_reviewed_plan(_browser, _frontend_port):
+    """Save Changes sends the plan built at Review: typing afterwards must not be silently dropped."""
+    posts: list[dict] = []
+    ctx, pg, errors = _open_rebuild(_browser, _frontend_port, posts)
+    _submit(pg)
+    assert pg.locator("#cbxEditConfirm").count() == 1, pg.inner_text("#cbxSubmitStatus")
+    pg.fill('[data-id="handle"]', "Oversight Prime")
+    assert pg.locator("#cbxEditConfirm").count() == 0
+    _submit(pg)                                   # review again: the new name is in the plan
+    _confirm(pg)
+    assert posts[0]["name"] == "Oversight Prime"
+    assert errors == [], f"JS errors: {errors}"
+    ctx.close()
+
+
+@pytest.mark.skipif(sync_playwright is None, reason="playwright not installed")
+def test_a_rebuild_with_one_visible_contact_can_be_saved(_browser, _frontend_port):
+    """The GM concealed (or removed) one of the runner's two contacts: the rebuild doesn't demand a
+    second one."""
+    posts: list[dict] = []
+    ctx, pg, errors = _open_rebuild(_browser, _frontend_port, posts, contacts=_CONTACTS[:1])
+    _submit(pg)
+    assert pg.locator("#cbxEditConfirm").count() == 1, pg.inner_text("#cbxSubmitStatus")
     assert errors == [], f"JS errors: {errors}"
     ctx.close()

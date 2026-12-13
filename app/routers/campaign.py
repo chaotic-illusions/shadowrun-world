@@ -1,9 +1,9 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dependencies import get_db
 from app.auth.dependencies import get_admin_token
-from app.schemas.campaign import ClockRead, AdvanceClockRequest, AdvanceClockResult, TeamKarma
+from app.schemas.campaign import ClockRead, AdvanceClockRequest, AdvanceClockResult, TeamKarma, TeamKarmaSet
 from app.services.campaign import current_tick, advance_clock, get_campaign_state, set_team_karma
 
 router = APIRouter()
@@ -38,9 +38,14 @@ async def get_team_karma(db: AsyncSession = Depends(get_db)):
 
 @router.put("/team-karma", response_model=TeamKarma)
 async def put_team_karma(
-    body: TeamKarma,
+    body: TeamKarmaSet,
     db: AsyncSession = Depends(get_db),
     _: str = Depends(get_admin_token),
 ):
-    """Set the team's Karma Pool (admin only)."""
-    return TeamKarma(team_karma=await set_team_karma(db, body.team_karma))
+    """Set the team's Karma Pool (admin only). Send ``expected`` to refuse the edit (409) if the
+    pool changed since it was read."""
+    value = await set_team_karma(db, body.team_karma, body.expected)
+    if value is None:
+        raise HTTPException(status_code=409, detail="Team Karma changed (a donation?) -- it now holds "
+                            f"{(await get_campaign_state(db)).team_karma}. Edit again from that.")
+    return TeamKarma(team_karma=value)

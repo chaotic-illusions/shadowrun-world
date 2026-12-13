@@ -403,6 +403,8 @@ let BOOKS_INFO = null;
 let dataReady = false;
 
 const KEY = "sr2_dossier_v1";
+let _promoted = false;     // set once Promote/Convert succeeds: no more saves, syncs or commits here
+let _committing = false;   // a Promote/Convert request is in flight
 let state = normalizeState(load() || freshState());
 let EDIT = null;   // { orig: the runner as loaded (the budget baseline), char: its sheet, cs: its stored build } while re-editing (?edit=)
 let shopFilter = "";
@@ -452,7 +454,7 @@ function freshState() {
     contacts: [{ name:"", archetype:"", type:"Contact" }, { name:"", archetype:"", type:"Contact" }],
     languages: [],
     cashRoll: null,   // SR2 p.46 3D6 x 1,000 starting cash: { mode: roll|average|manual, total, faces }
-    identity: { handle:"", name:"", firstName:"", lastName:"", sex:"", age:"", archetype:"", archetypeCustom:"", nationality:"", lifestyle:"Street", lifestylePermanent:false, desc:"" },
+    identity: { handle:"", firstName:"", lastName:"", sex:"", age:"", archetype:"", archetypeCustom:"", nationality:"", lifestyle:"Street", lifestylePermanent:false, desc:"" },
     // Auto-generated mechanical notes for gear that grants an effect this sheet doesn't model as a
     // first-class field (e.g. a weapon-granting cyberware's damage code) -- see SITUATIONAL_NOTES
     // (shared.js) / chargenAppendNote below. Not a player-editable field in chargen itself; it just
@@ -460,6 +462,24 @@ function freshState() {
     // same text a post-chargen purchase of the same item would have appended there directly.
     notes: "",
   };
+}
+
+// The 3D6 x 1,000 cash choice: { mode: "roll", faces: three 1-6 dice, total }, { mode: "average" },
+// or { mode: "manual", total } (the total is checked against 3-18 where it's used); anything else is
+// no choice yet.
+function normalizeCashRoll(r) {
+  if (!r || typeof r !== "object") return null;
+  if (r.mode === "roll") {
+    const f = Array.isArray(r.faces) ? r.faces.map(Number) : [];
+    return f.length === 3 && f.every(x => Number.isInteger(x) && x >= 1 && x <= 6)
+      ? { mode: "roll", faces: f, total: f[0] + f[1] + f[2] } : null;
+  }
+  if (r.mode === "average") return { mode: "average", total: null };
+  if (r.mode === "manual") {
+    const t = r.total == null || r.total === "" ? null : Number(r.total);
+    return { mode: "manual", total: Number.isFinite(t) ? t : null };
+  }
+  return null;
 }
 
 // Backfill any keys a draft from an older shape is missing (e.g. new gear buckets).
@@ -475,6 +495,8 @@ function normalizeState(s) {
     out.identity.lastName = words.length > 1 ? words.pop() : "";
     out.identity.firstName = words.join(" ");
   }
+  // Split once: a real name cleared later must stay cleared, not come back from the old field.
+  delete out.identity.name;
   out.gear = { ...fresh.gear, ...(s.gear||{}) };
   GEAR_KEYS.forEach(k => { if (!Array.isArray(out.gear[k])) out.gear[k] = []; });
   ["spells","powers","skills","contacts","languages","foci","programs"].forEach(k => { if (!Array.isArray(out[k])) out[k] = []; });
@@ -483,6 +505,15 @@ function normalizeState(s) {
     const t = c.type || c.level || "Contact";
     return { name: c.name || "", archetype: c.archetype || "", type: CONTACT_TYPES.includes(t) ? t : "Contact" };
   });
+  // A saved state is data anyone with the draft could have written: numbers the steps print as
+  // markup are forced to numbers, and the 3D6 cash choice to one of its three shapes.
+  const int = (v, d) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? n : d; };
+  ["skills","spells","foci","languages"].forEach(k => { out[k] = out[k].filter(x => x && typeof x === "object"); });
+  out.skills.forEach(x => { x.rating = int(x.rating, 1); });
+  out.spells.forEach(x => { x.force = int(x.force, 1); });
+  out.foci.forEach(x => { x.rating = int(x.rating, 1); });
+  out.languages.forEach(x => { x.rating = int(x.rating, 1); });
+  out.cashRoll = normalizeCashRoll(out.cashRoll);
   // Migrate cyber lines from a pre-grade draft (flat ess/cost) to the graded model.
   out.gear.cyber.forEach(g => {
     if (g.grade === undefined) g.grade = "Standard";
@@ -494,9 +525,13 @@ function normalizeState(s) {
 }
 
 function save() {
+  if (_promoted) return;   // the runner is in the world now; this page no longer edits it
   // An edit of a finished runner lives only in this tab until it's committed -- never left in
   // localStorage, where a later fresh builder visit would pick it up.
   if (!state.editId) localStorage.setItem(KEY, JSON.stringify(state));
+  // A change after Review Changes makes the reviewed plan stale: drop it so Save can't send it.
+  const review = state.editId && document.getElementById("cbxEditReview");
+  if (review && review.innerHTML) review.innerHTML = "";
   const dot = document.getElementById("cbxSaveDot");
   if (dot) { dot.style.color = "var(--green)"; setTimeout(() => dot.style.color = "", 400); }
   scheduleServerSync();
@@ -610,12 +645,15 @@ function contactCosts() {
 function contactsNuyen() { return contactCosts().reduce((s,n) => s + n, 0); }
 // The two starting contacts must be filled in before the dossier is committed: two Contact/Buddy
 // rows that each have a handle and an archetype. Returns what's missing, or "" when it's met.
-function startingContactsDone() {
-  return state.contacts.filter(c => ["Contact", "Buddy"].includes(c.type || "Contact")
+function startingContactsDone(list = state.contacts) {
+  return (list || []).filter(c => ["Contact", "Buddy"].includes(c.type || "Contact")
     && (c.name || "").trim() && (c.archetype || "").trim()).length;
 }
 function contactProblem() {
-  const free = (CHARGEN && CHARGEN.freeContacts) || 2;
+  // A rebuild needs only as many starting contacts as the runner had (the GM may have concealed or
+  // removed one), up to the free ones -- the server applies the same rule.
+  const free0 = (CHARGEN && CHARGEN.freeContacts) || 2;
+  const free = (state.editId && EDIT) ? Math.min(free0, startingContactsDone(EDIT.orig.contacts)) : free0;
   const buddies = contactTypeLimit("Buddy"), followers = contactTypeLimit("Follower");
   if (typeCount(state.contacts, "Buddy") > buddies) return buddies === 1 ? "Only one Buddy can be taken at character creation."
     : `At most ${buddies} Buddies (as many as the runner already had).`;
@@ -724,7 +762,7 @@ function cashSumHTML() {
     </div>`;
 }
 
-/* STEP 8 -- CASH ON HAND (SR2 p.46) */
+/* STEP 7 -- CASH ON HAND (SR2 p.46) */
 function stepCash() {
   const intro = `<p class="cbx-p">Unspent Resources turn into cash at 10:1, and every runner also starts with
     <strong>3D6 x 1,000 nuyen</strong>. Settle the dice one way. <span class="cbx-cite">(SR2 p.46)</span></p>`;
@@ -743,8 +781,8 @@ function stepCash() {
   };
   const manualSet = r.mode === "manual" && cashDice() != null;
   const cards = card("roll", "Roll 3D6",
-      locked ? r.faces.map(f => `<span class="cbx-cash__die">${f}</span>`).join("") : "3D6",
-      locked ? `= ${r.total} &rarr; ${money(diceCash())}<br>The roll is final.` : "The app rolls once.<br>No re-roll.")
+      locked ? r.faces.map(f => `<span class="cbx-cash__die">${Number(f)}</span>`).join("") : "3D6",
+      locked ? `= ${Number(r.total)} &rarr; ${money(diceCash())}<br>The roll is final.` : "The app rolls once.<br>No re-roll.")
     + card("average", "Take the Average", "10.5", money(CASH_DICE_AVG * 1000))
     + card("manual", "Enter My Own Roll", manualSet ? String(r.total) : "3-18", "Rolled at the table");
   const manualRow = r.mode === "manual"
@@ -1239,7 +1277,7 @@ function fociSectionHTML() {
     const f = focusDef(x.type); if (!f) return "";
     const ny = focusNuyen(f, x.rating), fp = focusKarma(f, x.rating);
     const rateCtrl = f.rated
-      ? `<span class="cbx-stepper"><button type="button" class="cbx-step-btn" data-focusrate="${i}" data-d="-1">-</button><span class="cbx-attr__base">${x.rating}</span><button type="button" class="cbx-step-btn" data-focusrate="${i}" data-d="1">+</button></span>`
+      ? `<span class="cbx-stepper"><button type="button" class="cbx-step-btn" data-focusrate="${i}" data-d="-1">-</button><span class="cbx-attr__base">${Number(x.rating)}</span><button type="button" class="cbx-step-btn" data-focusrate="${i}" data-d="1">+</button></span>`
       : `<span class="cbx-line__f">Rating 1</span>`;
     // A spell / category / spirit focus (and a Spell Lock) binds to a real pick from a list; only the
     // weapon foci keep a typed description of the weapon.
@@ -1300,7 +1338,7 @@ function stepMagic() {
       <label class="cbx-line__f" title="Can only be cast with a ${esc(spellCatLabel(s.cat))} fetish"><input type="checkbox" data-spellfetish="${i}"${s.fetish ? " checked" : ""}> Needs fetish</label>
       <span class="cbx-line__f">Force</span>
       <span class="cbx-stepper"><button type="button" class="cbx-step-btn" data-spellforce="${i}" data-d="-1" ${s.force<=1?"disabled":""}>-</button>
-        <span class="cbx-attr__base">${s.force}</span><button type="button" class="cbx-step-btn" data-spellforce="${i}" data-d="1" ${s.force>=6?"disabled":""}>+</button></span>
+        <span class="cbx-attr__base">${Number(s.force)}</span><button type="button" class="cbx-step-btn" data-spellforce="${i}" data-d="1" ${s.force>=6?"disabled":""}>+</button></span>
       <button type="button" class="cbx-x" data-delspell="${i}">&#10005;</button></div>`).join("");
     const SPELL_CAT_ORDER = ["combat","detection","health","illusion","manipulation"];
     const spellGroups = {};
@@ -1474,7 +1512,7 @@ function chosenSkillHTML(s, i) {
     ${narrowSelectHTML("conc", i, s.conc, concOpts, required)}
     ${specControlHTML(s, i)}
     <span class="cbx-stepper"><button type="button" class="cbx-step-btn" data-skill="${i}" data-d="-1" ${s.rating<=skillMinRating(s)?"disabled":""}>-</button>
-      <span class="cbx-attr__base">${s.rating}</span><button type="button" class="cbx-step-btn" data-skill="${i}" data-d="1" ${(skillSpent() >= skillBudget() || s.rating >= CHARGEN_SKILL_MAX)?"disabled":""}>+</button></span>
+      <span class="cbx-attr__base">${Number(s.rating)}</span><button type="button" class="cbx-step-btn" data-skill="${i}" data-d="1" ${(skillSpent() >= skillBudget() || s.rating >= CHARGEN_SKILL_MAX)?"disabled":""}>+</button></span>
     <button type="button" class="cbx-x" data-delskill="${i}">&#10005;</button>
   </div>`;
 }
@@ -1486,7 +1524,7 @@ function languagesSectionHTML() {
   const rows = state.languages.map((l,i) => `<div class="cbx-skill">
     <div class="cbx-line"><input type="text" class="cbx-langname" data-langname="${i}" value="${esc(l.name||"")}" list="cbxLangDl" placeholder="language">
       <span class="cbx-stepper"><button type="button" class="cbx-step-btn" data-langrate="${i}" data-d="-1">-</button>
-        <span class="cbx-attr__base">${l.rating}</span><button type="button" class="cbx-step-btn" data-langrate="${i}" data-d="1">+</button></span>
+        <span class="cbx-attr__base">${Number(l.rating)}</span><button type="button" class="cbx-step-btn" data-langrate="${i}" data-d="1">+</button></span>
       <button type="button" class="cbx-x" data-dellang="${i}">&#10005;</button></div>
   </div>`).join("");
   return `<div class="cbx-langs">
@@ -1543,14 +1581,14 @@ function chargenOpenSpellInfo(name){
 function chargenOpenPowerInfo(name){
   const pw = (CAT.adept_powers || []).find(x => x.n === name);
   const owned = (state.powers || []).find(p => p.name === name);
-  showInfoModal(`// POWER — ${name}`, powerInfoBody(pw, owned));
+  showInfoModal(`// POWER \u2014 ${name}`, powerInfoBody(pw, owned));
 }
 // Inspector rows for the magic step (spells / adept powers): same expand-then-add pattern.
 // A spell's chips use the same wording as the spell info popup (shared.js spellRange/spellTN/
 // spellResist), in its order after Category/Type (which head the row). The spell isn't taken yet,
 // so Force is unknown: the lines name the stat ("Force d6", "vs TN Force") and Drain is the book code.
 function spellMeta(s) {
-  return [s.cat ? s.cat[0].toUpperCase() + s.cat.slice(1) : "", SPELL_TYPE_LABEL[s.typ] || s.typ || ""].filter(Boolean).join(" · ");
+  return [s.cat ? spellCatLabel(s.cat) : "", SPELL_TYPE_LABEL[s.typ] || s.typ || ""].filter(Boolean).join(" \u00b7 ");
 }
 function spellStatChips(s) {
   return [chipHTML("Range", spellRange(s, null, null)), chipHTML("Duration", spellDurationLabel(s)),
@@ -1779,7 +1817,7 @@ function stepContacts() {
     <p class="cbx-note">${money(nuyenSpent())} of ${money(res().nuyen)} Resources spent, contacts included.</p>`;
 }
 
-/* STEP 7 -- CASE FILE SUMMARY */
+/* STEP 8 -- CASE FILE SUMMARY */
 // Skill-rating bonuses from installed cyber (e.g. Math SPU): floor(Rating/2) to matching skills.
 function augMagnitude(g) {
   const sb = g.skillBonus; if (!sb) return 0;
@@ -1856,8 +1894,8 @@ function stepFinish() {
     ${cashRollProblem() ? `<p class="cbx-note is-warn">${esc(cashRollProblem())} <a href="#" id="cbxGoCash">Go to Cash on Hand &rsaquo;</a></p>` : ""}
     ${state.magicType === "Adept" && powerProblem() ? `<p class="cbx-note is-warn">${esc(powerProblem())}</p>` : ""}
     <div class="cbx-finish-actions">
-      ${state.editId || state.convertId ? "" : `<button type="button" class="btn btn-purple btn-submit" id="cbxSaveDraft">Save as Draft</button>`}
-      <button type="button" class="btn btn-green btn-submit" id="cbxSubmit">${state.editId ? "Review Changes" : state.convertId ? "Commit Dossier to Case File" : "Promote to World"}</button>
+      ${state.editId || state.convertId || _promoted ? "" : `<button type="button" class="btn btn-purple btn-submit" id="cbxSaveDraft">Save as Draft</button>`}
+      ${_promoted ? "" : `<button type="button" class="btn btn-green btn-submit" id="cbxSubmit">${state.editId ? "Review Changes" : state.convertId ? "Commit Dossier to Case File" : "Promote to World"}</button>`}
     </div>
     <div id="cbxEditReview"></div>
     <p class="cbx-note" id="cbxSubmitStatus"></p>
@@ -1982,10 +2020,10 @@ async function chargenBuyGear(entries) {
         if (armCount === 0) { skipped.push(`${item.n} (needs a cyberarm)`); continue; }
         if (ownedCybergunCount(state.gear) >= cap) { skipped.push(`${item.n} (max ${cap} cyberguns for your cyberarms)`); continue; }
       }
-      if (item.n === 'Cyber Limb — Increased Strength' && ownedCyberLimbSlotCount(state.gear, 'Arm') === 0) {
+      if (item.n === 'Cyber Limb \u2014 Increased Strength' && ownedCyberLimbSlotCount(state.gear, 'Arm') === 0) {
         skipped.push(`${item.n} (needs a cyberarm)`); continue;
       }
-      if (item.n === 'Cyber Limb — Increased Quickness' && ownedCyberLimbSlotCount(state.gear, 'Leg') === 0) {
+      if (item.n === 'Cyber Limb \u2014 Increased Quickness' && ownedCyberLimbSlotCount(state.gear, 'Leg') === 0) {
         skipped.push(`${item.n} (needs a cyberleg)`); continue;
       }
       const line = makeGearLine(item, catalogName, grade);
@@ -2263,6 +2301,9 @@ function wire() {
       state.cashRoll = { mode, total: null };
     }
     save(); render();
+    // The roll is final: store it on the server now, not after the sync delay, so reloading the
+    // page right away can't throw it away and roll again.
+    if (mode === "roll") { clearTimeout(_syncTimer); doServerSync(true); }
     if (mode === "manual") { const inp = document.getElementById("cbxCashManual"); if (inp) inp.focus(); }
   });
   const cashManual = document.getElementById("cbxCashManual");
@@ -2539,6 +2580,11 @@ async function commitDossier() {
     const ok = await showConfirm(`Promote ${who} to the world? The runner appears on world-state, their contacts become people in the world, and only the GM can remove them afterwards. To keep working on it, choose Save as Draft instead.`, "Promote");
     if (!ok) return;
   }
+  if (_committing || _promoted) return;
+  _committing = true;
+  clearTimeout(_syncTimer);   // a pending draft sync must not race the promotion
+  const submitBtn = document.getElementById("cbxSubmit");
+  if (submitBtn) submitBtn.disabled = true;
   status.className = "cbx-note"; status.textContent = converting ? "Converting..." : "Promoting...";
   try {
     // Convert overwrites an existing character; a draft finalizes in place; otherwise create fresh.
@@ -2555,9 +2601,16 @@ async function commitDossier() {
       `<a href="manage-characters.html">Open in Characters &rsaquo;</a>`;
     setModeBanner("");
     localStorage.removeItem(KEY);
+    _promoted = true;
+    // A reload starts at the intake page, not "Resuming draft" for a runner that's no longer one.
+    history.replaceState(null, "", "character-builder.html");
+    ["cbxSubmit", "cbxSaveDraft"].forEach(id => { const b = document.getElementById(id); if (b) b.remove(); });
   } catch (e) {
+    if (submitBtn) submitBtn.disabled = false;
     status.className = "cbx-note is-warn";
     status.textContent = (converting ? "Conversion" : "Promotion") + " failed: " + (e.message || e);
+  } finally {
+    _committing = false;
   }
 }
 
@@ -2663,8 +2716,9 @@ function editLoad(char, cs, contacts) {
     ? { archetype: arch, archetypeCustom: "" } : { archetype: "Custom", archetypeCustom: arch });
   Object.assign(s.identity, {
     handle: char.name || s.identity.handle,
-    // The sheet's real name wins over the saved build's (it's edited on the Dossier too).
-    ...((char.first_name || char.last_name) ? { firstName: char.first_name || "", lastName: char.last_name || "" } : {}),
+    // The sheet's real name wins over the saved build's (it's edited on the Dossier too), even when
+    // it was cleared there.
+    firstName: char.first_name || "", lastName: char.last_name || "",
     sex: char.gender ?? s.identity.sex,
     age: char.age != null ? String(char.age) : s.identity.age,
     nationality: char.nationality ?? s.identity.nationality,
@@ -2750,7 +2804,6 @@ function editRefunds(char, cs) {
 const skillText = k => !k ? "--" : [String(k.rating), ...(k.concs || []).map(c => `${c.name} ${c.rating}`),
   ...(k.specs || []).map(x => `${x.name} ${x.rating}`)].join(" / ");
 const powerKey = x => x.name + ((x.attr || x.skill || x.pick) ? ` (${x.attr || x.skill || x.pick})` : "");
-const nameCounts = list => (list || []).reduce((m, x) => { const n = x.n || x.type || x.name || "?"; m[n] = (m[n] || 0) + 1; return m; }, {});
 // Added/removed rows between two lists, matched by `keyOf` (counting duplicates).
 function listDiff(label, before, after, keyOf, changes) {
   const b = {}, a = {};
@@ -2935,12 +2988,12 @@ function draftHasContent() {
     || GEAR_KEYS.some(k => (state.gear[k] || []).length > 0);
 }
 function scheduleServerSync() {
-  if (!dataReady || state.convertId || state.editId) return;   // conversions/edits commit in place, never as a draft
+  if (!dataReady || state.convertId || state.editId || _promoted) return;   // conversions/edits commit in place, never as a draft
   clearTimeout(_syncTimer);
   _syncTimer = setTimeout(() => doServerSync(false), 1500);
 }
 async function doServerSync(force) {
-  if (state.convertId || state.editId) return;
+  if (state.convertId || state.editId || _promoted) return false;
   if (!force && !state.draftId && !draftHasContent()) return false;   // don't spawn an empty draft
   const label = document.getElementById("cbxSaveLabel");
   const hadId = !!state.draftId;
@@ -3112,10 +3165,13 @@ bootstrapAuth().then(async (u) => {
     } else if (convertId || resumeId) {
       // Load an existing character into the wizard: convert overwrites it; resume continues a draft.
       const id = convertId || resumeId;
+      let loaded = false;
       try {
         const r = await apiFetch(`/characters/${encodeURIComponent(id)}`);
         if (r.ok) {
           const c = await r.json();
+          // A ?resume= link to a runner that has since been promoted opens it for re-editing instead.
+          if (!convertId && !c.is_draft) { location.replace(`character-builder.html?edit=${encodeURIComponent(id)}`); return; }
           // Prefer the verbatim wizard state (lossless: contacts w/ type, legal name, every input);
           // fall back to reconstructing from structured fields for older/GM-made characters.
           const cs = await apiFetch(`/characters/${encodeURIComponent(id)}/chargen-state`)
@@ -3138,13 +3194,21 @@ bootstrapAuth().then(async (u) => {
           }
           state.step = 0;
           save();
+          loaded = true;
         } else {
           setModeBanner(`Could not load character ${esc(String(id))} (status ${r.status}).`);
         }
       } catch (e) {
         setModeBanner(`Could not load character: ${esc(e.message || String(e))}`);
       }
-      showWizard();
+      if (loaded) showWizard();
+      else {
+        // Never fall through to whatever runner this browser last had open (its draft/convert id
+        // would then be the one committed): start clean at the intake page, banner kept.
+        state = freshState();
+        history.replaceState(null, "", "character-builder.html");
+        showLanding();
+      }
     } else {
       showLanding();
     }

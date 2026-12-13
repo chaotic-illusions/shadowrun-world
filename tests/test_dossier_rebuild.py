@@ -142,10 +142,62 @@ def test_npc_the_gm_renamed_keeps_its_name(tmp_path):
     assert rows[2].loyalty == 3                          # same type: loyalty unchanged
 
 
-def test_contact_left_out_is_deleted_and_its_npc_kept(tmp_path):
-    _, _, rows, npcs = _run(tmp_path, _body(contacts=_SAME_CONTACTS[1:]))
-    assert 1 not in rows and 20 in npcs
+_REPLACED_JOE = [{"name": "Sly", "profession": "Fence", "contact_type": "Contact"}, *_SAME_CONTACTS[1:]]
+
+
+def test_contact_left_out_is_deleted_with_its_untouched_npc(tmp_path):
+    # Fixer Joe's NPC was made by this runner's chargen and never developed: it's rebuild debris.
+    _, _, rows, npcs = _run(tmp_path, _body(contacts=_REPLACED_JOE))
+    assert 1 not in rows and 20 not in npcs
     assert 4 in rows                                    # hidden from the player, so not "left out"
+
+
+def test_contact_left_out_keeps_an_npc_the_gm_developed(tmp_path):
+    def setup(db):
+        _setup(db)
+        db.add(Character(id=30, name="Fence Fran", is_pc=False, archetype="Fence", origin_pc_id=10,
+                         notes="Owes the Yakuza."))
+        db.add(Contact(id=5, owner_id=10, npc_id=30, name="Fence Fran", profession="Fence", contact_type="Contact"))
+    _, _, rows, npcs = _run(tmp_path, _body(contacts=_SAME_CONTACTS), setup=setup)
+    assert 5 not in rows and 30 in npcs
+
+
+def test_gm_linked_npc_never_follows_a_contact_rename(tmp_path):
+    # The GM linked a world NPC (no origin_pc_id) as this runner's contact: renaming the contact in
+    # the builder must not rename the NPC for everyone.
+    def setup(db):
+        _setup(db)
+        db.add(Character(id=31, name="Mr. Johnson", is_pc=False, archetype="Johnson"))
+        db.add(Contact(id=6, owner_id=10, npc_id=31, name="Mr. Johnson", profession="Johnson", contact_type="Contact"))
+    contacts = [*_SAME_CONTACTS, {"id": 6, "name": "My Johnson", "profession": "Fixer", "contact_type": "Contact"}]
+    _, _, rows, npcs = _run(tmp_path, _body(contacts=contacts), setup=setup)
+    assert rows[6].name == "My Johnson"
+    assert (npcs[31].name, npcs[31].archetype) == ("Mr. Johnson", "Johnson")
+
+
+@pytest.mark.parametrize("contacts", [
+    [*_SAME_CONTACTS, {"name": "Second Buddy", "profession": "Rigger", "contact_type": "Buddy"}],
+    [{"id": 2, "name": "Doc", "profession": "Street Doc", "contact_type": "Buddy"}],          # one starting contact
+    [*_SAME_CONTACTS, {"name": "A", "profession": "Merc", "contact_type": "Follower"},
+     {"name": "B", "profession": "Merc", "contact_type": "Follower"}],                         # same archetype
+])
+def test_player_rebuild_keeps_the_chargen_contact_rules(tmp_path, contacts):
+    with pytest.raises(HTTPException) as e:
+        _run(tmp_path, _body(contacts=contacts))
+    assert e.value.status_code == 422
+
+
+def test_new_contacts_take_their_type_loyalty_not_the_payload(tmp_path):
+    contacts = [*_SAME_CONTACTS, {"name": "Big Mike", "profession": "Bodyguard", "contact_type": "Contact",
+                                  "loyalty": 6, "connection": 6}]
+    _, _, rows, _ = _run(tmp_path, _body(contacts=contacts))
+    mike = next(c for c in rows.values() if c.name == "Big Mike")
+    assert (mike.loyalty, mike.connection) == (1, 1)
+
+
+def test_rebuild_cannot_turn_the_runner_back_into_a_draft(tmp_path):
+    _, row, _, _ = _run(tmp_path, _body(is_draft=True, contacts=_SAME_CONTACTS))
+    assert row.is_draft is False
 
 
 @pytest.mark.parametrize("contacts", [
@@ -236,7 +288,9 @@ def test_type_change_keeps_loyalty_raised_in_play(tmp_path, contact_id, new_type
     for c in contacts:
         if c["id"] == contact_id:
             c["contact_type"] = new_type
-    _, _, rows, _ = _run(tmp_path, _body(contacts=contacts), setup=_setup_untyped)
+    # As the GM: some of these mixes (three Buddies) break the chargen contact rules a player's
+    # rebuild is held to; this is about the loyalty arithmetic alone.
+    _, _, rows, _ = _run(tmp_path, _body(contacts=contacts), ctx=ADMIN, setup=_setup_untyped)
     assert rows[contact_id].loyalty == loyalty and rows[contact_id].contact_type == new_type
 
 

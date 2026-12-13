@@ -51,14 +51,20 @@ async def list_reputations(
     # Heat and PA are reported as they stand now (decayed), so an editor that saves
     # them back unchanged doesn't resurrect the pre-decay value.
     for rep, active in result.all():
-        row = ReputationRead.model_validate(rep).model_dump()
-        row["heat"] = current_heat(rep.heat, rep.heat_stamped_tick, tick, active)
-        row["public_awareness"] = current_pa(rep.public_awareness, rep.pa_stamped_tick, tick, active)
-        rows.append(row)
+        rows.append(reputation_now(rep, tick, active))
     if not privileged:
         for row in rows:
             row["notes"] = None
     return rows
+
+
+def reputation_now(rep: Reputation, tick: int, active) -> dict:
+    """A reputation row with heat and PA as they stand now (decayed) -- what every read returns, so
+    an editor that saves them back unchanged doesn't resurrect the pre-decay value."""
+    row = ReputationRead.model_validate(rep).model_dump()
+    row["heat"] = current_heat(rep.heat, rep.heat_stamped_tick, tick, active)
+    row["public_awareness"] = current_pa(rep.public_awareness, rep.pa_stamped_tick, tick, active)
+    return row
 
 
 @router.post("/", response_model=ReputationRead, status_code=201)
@@ -108,7 +114,7 @@ async def update_reputation(
 
     await db.commit()
     await db.refresh(rep)
-    return rep
+    return reputation_now(rep, tick, active)
 
 
 @router.delete("/{rep_id}", status_code=204)

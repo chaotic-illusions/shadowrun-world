@@ -72,7 +72,7 @@ To change something: edit the `.toml`, re-run step 2 for a fresh copy, then step
 ## 5. Go live
 
 ```
-.\.venv\Scripts\python.exe tools\load_run.py runs-private\<run-name>.toml --base https://sr.crymson.org --live
+.\.venv\Scripts\python.exe tools\load_run.py runs-private\<run-name>.toml --base https://<your-server> --live
 ```
 
 It prints a one-line **Discord** summary (nuyen and Karma) at the end. Post that.

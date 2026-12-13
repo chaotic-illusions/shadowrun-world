@@ -45,20 +45,19 @@ parser's behavior; the server reloads it on restart.
   It is a separate scale: Questionable, Shady, Dirty, Dangerous, Feared, Pariah, Infamous.
 - **Public awareness** measures how much ordinary people and the media know the runner:
   0 Shadow, 1-3 Seen, 4-7 Recognized, 8-12 In the Spotlight, 13+ Burned. It fades over time
-  (half-life 7 days at Seen, up to 30 days at Burned).
+  (half-life 10 days at Seen, up to 30 days at Burned).
 
 ### Heat (per runner, 0-10)
 
 How hard law enforcement, corps, and the street are looking for the runner right now.
 0 Neutral, 1-2 Noticed, 3-4 Flagged, 5-6 Wanted, 7-8 Hot, 9-10 Nova Hot. Heat fades with a
-half-life of 3 days (Noticed) up to 30 days (Nova Hot); runners lying low shed it twice as fast.
+half-life of 7 days (Noticed) up to 30 days (Nova Hot); runners lying low shed it twice as fast.
 The run log's party heat is the average of the runners' heat changes.
 
 ### Organization standing (per runner, per organization)
 
 -10 to +10: hostile (-7 and below), unfriendly (-3 to -6), neutral (-2 to +2), friendly (+3 to +6),
-allied (+7 and above). Standing drifts back toward 0 over time, and hostility fades faster than
-loyalty. When a runner's standing with an organization changes, the server also moves their
+allied (+7 and above). Standing never decays: it stays where the runs put it. When a runner's standing with an organization changes, the server also moves their
 standing with that organization's allies (same direction) and enemies (opposite direction) by
 40% of the change, capped at 2. A runner who belongs to an organization (see `affiliations`)
 feels changes with it at double strength; the server applies that too.

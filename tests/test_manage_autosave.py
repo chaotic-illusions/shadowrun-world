@@ -47,6 +47,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 const model = { v: 'a' };
 const saved = [];
+let failNext = false;   // the next save fails once (a network blip, a 5xx)
 let inflight = 0, maxInflight = 0;
 const saver = makeManageAutoSave({
   overlayId: 'ov', foot: () => foot, delay: 30,
@@ -56,6 +57,7 @@ const saver = makeManageAutoSave({
     const v = model.v;
     await sleep(15);
     inflight--;
+    if (failNext) { failNext = false; throw new Error('Network down'); }
     if (!v) throw new Error('Name is required');
     saved.push(v);
   },
@@ -117,6 +119,11 @@ const check = (label, cond) => { if (!cond) fails.push(label + ' [saved=' + JSON
   model.v = 'fixed'; fire('input', input);
   check('reverting to the saved value clears the error', (await saver.flush()) === true && saved.length === before);
   check('status back to saved', statusEl.textContent === 'All changes saved');
+
+  // A one-off failure: pressing OK (flush) again retries the same edit instead of doing nothing.
+  failNext = true; model.v = 'blip'; fire('input', input);
+  check('flush is false after a transient failure', (await saver.flush()) === false);
+  check('flush again retries and saves the edit', (await saver.flush()) === true && saved[saved.length - 1] === 'blip');
 
   // A button click inside the modal (tier dot, add row) saves only when something changed.
   const btn = el({ button: true });

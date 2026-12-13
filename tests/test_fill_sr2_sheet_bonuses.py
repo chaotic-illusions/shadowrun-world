@@ -37,12 +37,15 @@ def test_reaction_and_initiative_match_the_sheet():
 
 def test_real_name_comes_from_the_name_columns():
     # The builder's old identity.name goes stale once the real name is edited on the Dossier.
-    stale = {"identity": {"name": "Bigsby Fletcher"}}
-    c = _char(name="Setter", first_name="Bixby", last_name="Fletcher", chargen_state=stale)
-    assert build_fields(c, [])["NAME"] == "Setter (Bixby Fletcher)"
+    stale = {"identity": {"name": "Tobias Marrow"}}
+    c = _char(name="Gristle", first_name="Tobin", last_name="Marrow", chargen_state=stale)
+    assert build_fields(c, [])["NAME"] == "Gristle (Tobin Marrow)"
     # A record from before the columns still prints the builder's legal name.
-    assert build_fields(_char(name="Setter", chargen_state=stale), [])["NAME"] == "Setter (Bigsby Fletcher)"
-    assert build_fields(_char(name="Setter", first_name="Bruno"), [])["NAME"] == "Setter (Bruno)"
+    assert build_fields(_char(name="Gristle", chargen_state=stale), [])["NAME"] == "Gristle (Tobias Marrow)"
+    assert build_fields(_char(name="Gristle", first_name="Bruno"), [])["NAME"] == "Gristle (Bruno)"
+    # A real name cleared on the Dossier stays cleared: the old builder field doesn't bring it back.
+    cleared = _char(name="Gristle", first_name=None, last_name=None, chargen_state=stale)
+    assert build_fields(cleared, [])["NAME"] == "Gristle"
 
 
 def test_reaction_lost_for_good_comes_off_the_sheet():

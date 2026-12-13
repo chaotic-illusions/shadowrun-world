@@ -373,11 +373,11 @@ The `matrix-designer.html` page is the Matrix host editor: define each host's se
 A local testing tool for verifying decay behavior:
 
 ```bash
-python decay_sim.py --heat 8 --pa 7 --standing -5 --ticks 60 --step 7
+python decay_sim.py --heat 8 --pa 7 --ticks 60 --step 7
 python decay_sim.py --heat 6 --lying-low --ticks 30 --step 3
 ```
 
-Shows per-tick (per-day) evolution of heat, PA, and standing values with tier labels, progress bars, delta arrows, and tier crossing summaries.
+Shows per-tick (per-day) evolution of heat and PA with tier labels, progress bars, delta arrows, and tier crossing summaries.
 
 ---
 

@@ -14,6 +14,8 @@ from sqlalchemy.orm import selectinload
 
 from app.dependencies import get_db, get_or_404, apply_update
 from app.data.catalog import get_rules
+from app.models.adventure_log import AdventureLog
+from app.models.associations import log_characters
 from app.models.auth import UserToken
 from app.models.character import Character
 from app.models.contact import Contact
@@ -24,13 +26,14 @@ from app.schemas.character import (
     AttributeLossCreate, ChargenStateRead, CharacterOwnerAssign, KarmaAward, KarmaDonation,
 )
 from app.routers.contacts import contact_type_for_loyalty, npc_display_names, serialize_contact, visible_contacts
+from app.routers.reputation import reputation_now
 from app.schemas.contact import ContactRead
 from app.schemas.deck_builder_state import DeckBuilderStateRead, DeckBuilderStateUpdate
 from app.schemas.reputation import ReputationRead
 from app.auth.core import hash_token
 from app.auth.dependencies import get_admin_token, get_any_token
 from app.models.campaign import CampaignState
-from app.services.campaign import get_campaign_state
+from app.services.campaign import TEAM_KARMA_MAX, current_tick, get_campaign_state
 from app.services.karma import apply_karma_award
 
 router = APIRouter()
@@ -293,6 +296,13 @@ def _character_create_data(body: CharacterCreate, ctx: dict) -> dict:
     return data
 
 
+def _start_karma_pool(race) -> int:
+    """A new runner's Karma Pool (builder.json chargen: 1, or 2 for a metahuman)."""
+    cg = (get_rules() or {}).get("chargen") or {}
+    meta = (race or "Human").strip().lower() != "human"
+    return int(cg.get("startKarmaPoolMetahuman" if meta else "startKarmaPool") or (2 if meta else 1))
+
+
 def _strip_gm_dossier_fields(data: dict, ctx: dict) -> dict:
     if not ctx["is_admin"]:
         for key in _DOSSIER_GM_FIELDS:
@@ -318,6 +328,9 @@ def _dossier_create_data(body: CharacterCreate, ctx: dict) -> dict:
     """
     data = _strip_gm_dossier_fields(body.model_dump(exclude={"contacts"}), ctx)
     data.pop("owner_token", None)
+    if not ctx["is_admin"]:
+        # The Karma Pool moves only by awards and donations: a new runner starts at the rules' value.
+        data["karma_pool"] = _start_karma_pool(data.get("race"))
     data["is_pc"] = True
     data["is_independent"] = True  # runners default to Independent (no org) unless a GM sets otherwise
     data["catalog_scope"] = "core"
@@ -353,14 +366,16 @@ async def _create_dossier_contacts(db: AsyncSession, char: Character, contacts) 
         ctype = getattr(c, "contact_type", None)
         npc_id = None
         if ctype in _POI_PROMOTED_CONTACT_TYPES:
-            poi = Character(name=c.name, is_pc=False, archetype=c.profession, connection=c.connection,
+            poi = Character(name=c.name, is_pc=False, archetype=c.profession, connection=1,
                             origin_pc_id=char.id)
             db.add(poi)
             await db.flush()  # assign poi.id for the npc link
             npc_id = poi.id
+        # A chargen contact is bought by type: Connection 1 and its type's creation loyalty,
+        # whatever the payload says (the builder sends exactly that).
         db.add(Contact(
             owner_id=char.id, npc_id=npc_id, name=c.name, profession=c.profession,
-            contact_type=ctype, connection=c.connection, loyalty=c.loyalty,
+            contact_type=ctype, connection=1, loyalty=_CONTACT_TYPE_LOYALTY.get(ctype, 1),
         ))
 
 
@@ -450,6 +465,36 @@ def _assert_chargen_contacts(contacts: list) -> None:
                    "one can be upgraded to a Buddy",
         )
 
+def _assert_rebuild_contacts(submitted: list, before: list) -> None:
+    """A player's rebuild keeps the chargen contact rules, measured against the runner's own
+    contacts before the rebuild (``before``: the Contact rows the player can see) -- the same
+    limits the builder's edit mode applies. A runner may keep as many Buddies/Followers as it
+    already had (loyalty raised in play, a GM-added Buddy), and needs as many named starting
+    contacts as it had, up to the two free ones (the GM may have concealed or removed one).
+    """
+    def kind(c) -> str:
+        return c.contact_type or contact_type_for_loyalty(c.loyalty or 1)
+    old_types = [kind(c) for c in before]
+    new_types = [c.contact_type or "Contact" for c in submitted]
+    buddy_cap = max(1, old_types.count("Buddy"))
+    if new_types.count("Buddy") > buddy_cap:
+        raise HTTPException(status_code=422, detail="Only one Buddy can be taken at character creation"
+                            if buddy_cap == 1 else f"At most {buddy_cap} Buddies (as many as the runner already had)")
+    follower_cap = max(_MAX_CHARGEN_FOLLOWERS, old_types.count("Follower"))
+    followers = [c for c in submitted if c.contact_type == "Follower"]
+    if len(followers) > follower_cap:
+        raise HTTPException(status_code=422, detail=f"At most {follower_cap} Followers")
+    archetypes = [(c.profession or "").strip() for c in followers]
+    if not all(archetypes) or len(set(archetypes)) < len(archetypes):
+        raise HTTPException(status_code=422, detail="Each Follower needs its own archetype -- no two the same")
+    def starting(cs, types) -> int:
+        return sum(t in ("Contact", "Buddy") and bool((c.name or "").strip()) and bool((c.profession or "").strip())
+                   for c, t in zip(cs, types))
+    need = min(_FREE_CHARGEN_CONTACTS, starting(before, old_types))
+    if starting(submitted, new_types) < need:
+        raise HTTPException(status_code=422, detail=f"Keep {need} starting contacts, each with a name and archetype")
+
+
 async def _ensure_pc_reputation(db: AsyncSession, char: Character) -> None:
     """Give a live PC the reputation row the run tools assume exists.
 
@@ -479,6 +524,13 @@ async def _apply_dossier(
     _assert_chargen_grades_allowed(body.gear, ctx["is_admin"])
     data = _strip_gm_dossier_fields(
         body.model_dump(exclude={"contacts", "owner_token"}, exclude_unset=True), ctx)
+    if not ctx["is_admin"]:
+        # The Karma Pool moves only by awards and donations: a draft holds the starting value, and
+        # converting a runner already in play keeps what it has.
+        if char.is_draft:
+            data["karma_pool"] = _start_karma_pool(data.get("race", char.race))
+        else:
+            data.pop("karma_pool", None)
     await _assert_org_exists(db, data)
     data["is_pc"] = True
     data["catalog_scope"] = "core"
@@ -743,7 +795,7 @@ async def convert_character_dossier(
 # adjusted from their current values (karma_refund / nuyen_delta), the Karma Pool and the
 # Dossier's notes stay as they are, and the rest are the rebuild's own bookkeeping.
 _REBUILD_NOT_WRITTEN = {"contacts", "chargen_state", "karma_refund", "nuyen_delta", "expected_version",
-                        "good_karma", "nuyen", "karma_pool", "notes", "owner_token"}
+                        "good_karma", "nuyen", "karma_pool", "notes", "owner_token", "is_draft"}
 # A contact type's creation loyalty (builder: Contact 1, Buddy 3, Follower 6).
 _CONTACT_TYPE_LOYALTY = {"Contact": 1, "Buddy": 3, "Follower": 6, "Gang": 1, "Tribe": 1}
 
@@ -771,17 +823,38 @@ def _assert_rebuild_grades_allowed(gear: dict | None, sheet_gear: dict | None, i
             f"Cyberware grade '{grade}' requires GM authorization and can't be newly added in the builder"))
 
 
+async def _drop_unused_chargen_poi(db: AsyncSession, char: Character, npc_id: int) -> None:
+    """Remove a dropped contact's NPC when it's only rebuild debris: made by this runner's chargen,
+    never developed by the GM (no notes or background), not anyone's contact any more, and in no
+    run. Anything the GM has built on stays a Person of Interest."""
+    npc = await db.get(Character, npc_id)
+    if npc is None or npc.is_pc or npc.origin_pc_id != char.id:
+        return
+    if (npc.notes or "").strip() or (npc.background or "").strip():
+        return
+    if (await db.execute(select(Contact.id).where(Contact.npc_id == npc_id).limit(1))).first():
+        return
+    if (await db.execute(select(log_characters.c.character_id)
+                         .where(log_characters.c.character_id == npc_id).limit(1))).first():
+        return
+    await db.delete(npc)
+
+
 async def _apply_rebuild_contacts(db: AsyncSession, char: Character, submitted, ctx: dict) -> None:
     """Edit the runner's contacts in place from the builder's list.
 
     A row with an ``id`` updates that Contact (name, profession, type; and its Known Persons NPC's
     name/archetype where the NPC still matches the old contact). A row without one is created. A
     contact the caller can see but the list leaves out is deleted, its NPC staying a Person of
-    Interest. Contacts hidden from the caller are never touched. Changing the type sets the new
+    Interest -- unless it's an untouched NPC this runner's chargen made and nothing else uses
+    (_drop_unused_chargen_poi). Contacts hidden from the caller are never touched. Changing the type sets the new
     type's creation loyalty plus whatever loyalty was raised in play on top of the old one.
     """
     rows = (await db.execute(select(Contact).where(Contact.owner_id == char.id))).scalars().all()
-    visible = {c.id for c in await visible_contacts(db, rows, ctx)}
+    seen = await visible_contacts(db, rows, ctx)
+    if not ctx["is_admin"]:
+        _assert_rebuild_contacts(submitted, seen)
+    visible = {c.id for c in seen}
     by_id = {c.id: c for c in rows}
     kept: set[int] = set()
     new = []
@@ -806,8 +879,10 @@ async def _apply_rebuild_contacts(db: AsyncSession, char: Character, submitted, 
         person = new_type in _POI_PROMOTED_CONTACT_TYPES
         if person and row.npc_id:
             npc = await db.get(Character, row.npc_id)
-            if npc is not None:
-                # Only follow the contact where the GM hasn't renamed/re-described the NPC.
+            # Only an NPC this runner's chargen created follows the contact, and only where the GM
+            # hasn't renamed/re-described it: a GM-linked NPC (a Johnson, another runner) is world
+            # data the player doesn't edit.
+            if npc is not None and npc.origin_pc_id == char.id and not npc.is_pc:
                 if npc.name == old_name:
                     npc.name = c.name
                 if npc.archetype == old_prof:
@@ -820,9 +895,15 @@ async def _apply_rebuild_contacts(db: AsyncSession, char: Character, submitted, 
             row.npc_id = poi.id
         elif row.npc_id:
             row.npc_id = None   # now a Gang/Tribe: the NPC stays a Person of Interest
+    dropped_npcs = []
     for row in rows:
         if row.id in visible and row.id not in kept:
+            if row.npc_id:
+                dropped_npcs.append(row.npc_id)
             await db.delete(row)
+    await db.flush()
+    for npc_id in dropped_npcs:
+        await _drop_unused_chargen_poi(db, char, npc_id)
     if new:
         await _create_dossier_contacts(db, char, new)
     await db.flush()
@@ -1071,9 +1152,12 @@ async def update_character(
             raise HTTPException(status_code=404, detail="Character not found")
         if not contact_owner:
             raise HTTPException(status_code=403, detail="Admin or character owner required")
+    if body.expected_version is not None and body.expected_version != char.version:
+        raise HTTPException(status_code=409, detail="This runner changed since the sheet loaded (Karma awarded, "
+                            "a loss recorded, or an edit elsewhere) -- reload and try again.")
 
     if contact_owner:
-        submitted = body.model_dump(exclude_unset=True)
+        submitted = body.model_dump(exclude_unset=True, exclude={"expected_version"})
         forbidden = set(submitted.keys()) - _PLAYER_CONTACT_FIELDS
         if forbidden:
             raise HTTPException(status_code=403, detail=f"Players cannot modify: {', '.join(sorted(forbidden))}")
@@ -1085,7 +1169,7 @@ async def update_character(
                 raise HTTPException(status_code=422, detail=f"Organization {org_id} not found")
     # Non-admins may only update a limited set of fields on their own PC
     elif not is_admin:
-        submitted = body.model_dump(exclude_unset=True)
+        submitted = body.model_dump(exclude_unset=True, exclude={"expected_version"})
         forbidden = set(submitted.keys()) - _PLAYER_WRITABLE_FIELDS
         if forbidden:
             raise HTTPException(status_code=403, detail=f"Players cannot modify: {', '.join(sorted(forbidden))}")
@@ -1101,7 +1185,7 @@ async def update_character(
             if char.is_pc or origin is None or not origin.is_pc:
                 raise HTTPException(status_code=422, detail="origin_pc_id must name a runner, on an NPC")
 
-    await apply_update(db, char, body, exclude={"owner_token"}, commit=False)
+    await apply_update(db, char, body, exclude={"owner_token", "expected_version"}, commit=False)
     # A contact row copies its NPC's name and archetype (as profession) when the link is made --
     # carry a rename/re-archetype through so runners' contact lists don't go stale.
     changed = body.model_dump(exclude_unset=True)
@@ -1207,6 +1291,8 @@ async def donate_karma(
     at most what the character's Karma Pool holds."""
     char = await _load_character(db, character_id)
     _assert_character_access(char, ctx)
+    if char.is_draft or not char.is_pc:
+        raise HTTPException(status_code=400, detail="Only a runner in play can donate Karma")
     await get_campaign_state(db)
     result = await db.execute(
         sql_update(Character)
@@ -1215,10 +1301,14 @@ async def donate_karma(
     )
     if result.rowcount != 1:
         raise HTTPException(status_code=422, detail="Cannot donate more than the Karma Pool holds")
-    await db.execute(
-        sql_update(CampaignState).where(CampaignState.id == 1)
+    result = await db.execute(
+        sql_update(CampaignState)
+        .where(CampaignState.id == 1, CampaignState.team_karma + body.points <= TEAM_KARMA_MAX)
         .values(team_karma=CampaignState.team_karma + body.points)
     )
+    if result.rowcount != 1:
+        await db.rollback()
+        raise HTTPException(status_code=422, detail=f"The Team Karma Pool holds at most {TEAM_KARMA_MAX}")
     await db.commit()
     await db.refresh(char)
     return _serialize_character(char, ctx)
@@ -1261,6 +1351,12 @@ async def delete_character(
     await db.execute(
         sql_update(Character).where(Character.origin_pc_id == character_id).values(origin_pc_id=None)
     )
+    # Run Karma records keyed by this id go too: SQLite may reuse the id, and a new runner must not
+    # inherit an old award as already given.
+    key = str(character_id)
+    for log in (await db.execute(select(AdventureLog))).scalars().all():
+        if key in (log.karma_awards or {}):
+            log.karma_awards = {k: v for k, v in log.karma_awards.items() if k != key}
     await db.delete(char)
     await db.flush()  # emit the cascade (owned-contact deletes) before removing the POI they referenced
     for pid in poi_ids:
@@ -1312,7 +1408,7 @@ async def get_character_reputation(
     rep = result.scalars().first()
     if rep is None:
         return None
-    data = ReputationRead.model_validate(rep).model_dump()
+    data = reputation_now(rep, await current_tick(db), char.is_active)
     if not _is_privileged_view(ctx):
         data["notes"] = None
     return data

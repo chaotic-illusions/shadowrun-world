@@ -17,7 +17,7 @@ const initGearPicker = (function () {
     { k: "vehicles",  label: "Vehicles" },
   ];
   const FOCI_GROUP_ORDER = ["Spell Foci", "Spirit Foci", "Power Foci", "Weapon Foci"];
-  const DOT = " · ";
+  const DOT = " \u00b7 ";
 
   let root = null;
   let onPurchase = null;
@@ -179,7 +179,7 @@ const initGearPicker = (function () {
     const addNA = (k, key) => {   // weapons/armor: always show the chip when the key is present; a dash means none / NA
       if (!(key in it)) return;
       const v = it[key];
-      parts.push(`${k} ${isNA(v) ? "—" : esc(String(v))}`);
+      parts.push(`${k} ${isNA(v) ? "\u2014" : esc(String(v))}`);
     };
     addNA("Conceal", "conceal");
     addNA("Reach", "reach");
@@ -189,7 +189,7 @@ const initGearPicker = (function () {
   }
   function fmtVal(v) {
     if (v === undefined) return "";
-    if (v === null || v === "") return "—";   // present but N/A, e.g. Reach on a firearm -- match statLine()
+    if (v === null || v === "") return "\u2014";   // present but N/A, e.g. Reach on a firearm -- match statLine()
     if (typeof v === "object") return esc(JSON.stringify(v));
     return esc(String(v));
   }
@@ -321,7 +321,7 @@ const initGearPicker = (function () {
       const rating = it.rated ? selRating : null;
       const opts = selOpts.slice();
       const grade = isGradeable(it, selected.cat) ? selGrade : undefined;
-      buyBtn.disabled = true; buyBtn.textContent = "Buying…";
+      buyBtn.disabled = true; buyBtn.textContent = "Buying\u2026";
       try {
         // onPurchase returns a message string when the host has something the player needs to see
         // (a full block -- ownership cap, prerequisite, Essence/Body Index, "already own this exact

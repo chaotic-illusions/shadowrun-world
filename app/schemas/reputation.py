@@ -36,9 +36,20 @@ class ReputationUpdate(BaseModel):
     notes: Optional[str] = None
 
 
-class ReputationRead(ReputationBase):
+class ReputationRead(BaseModel):
+    """What's stored, unbounded: the scales are enforced on write (Create/Update), and a read must
+    never fail on an older row from before a bound existed."""
     id: int
     character_id: int
+    street_cred: int = 0
+    notoriety: int = 0
+    public_awareness: int = 0
+    heat: int = 0
+    pa_updated_at: Optional[date] = None
+    heat_updated_at: Optional[date] = None
+    pa_stamped_tick: int = 0
+    heat_stamped_tick: int = 0
+    notes: Optional[str] = None
     model_config = ConfigDict(from_attributes=True)
 
 

@@ -30,7 +30,7 @@ applyTo: "seed.py,tests/**"
 - Tests `record_failure`, `record_success`, backoff math, IP resolution
 
 ### test_heat_calculator.py
-- Tests label functions, `compute_heat`, `decay_heat`, `decay_pa`, `decay_standing`, `compute_ripple`
+- Tests label functions, `compute_heat`, `decay_heat`, `decay_pa`, `compute_ripple`
 - `compute_ripple` fixture: org 1 allied with 2, enemy of 3
 
 ### test_consequence_engine.py

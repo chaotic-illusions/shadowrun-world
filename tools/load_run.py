@@ -3,7 +3,7 @@
     $env:SR_ADMIN_TOKEN = '<admin token>'
     python tools/load_run.py runs-private/silver-angel.toml              # local preview, port 8766
     python tools/load_run.py runs-private/silver-angel.toml --dry-run    # check names, write nothing
-    python tools/load_run.py runs-private/silver-angel.toml --base https://sr.crymson.org --live
+    python tools/load_run.py runs-private/silver-angel.toml --base https://<your-server> --live
 
 It checks every name first, then: applies renames, creates the NPCs and locations the run
 introduces (skipping any that already exist by name), logs the run with its GM notes, applies the
@@ -228,7 +228,20 @@ def load(cfg: dict, site: Site) -> None:
     }
     run = site.write("POST", "/runs/", payload, fake={"id": 0, "run_number": "?"})
     print(f"Run #{run['run_number']} logged: {run_cfg['title']}")
+    # The run now exists, so a rerun would stop at the title check: if a later step fails, say what
+    # reached the site and what is left to do by hand.
+    try:
+        _after_run(site, run, changes, karma, pcs, news, existing_news)
+    except LoadError as exc:
+        raise LoadError(f"{exc}\nThe run itself WAS logged (run #{run['run_number']}, id {run['id']}), with any "
+                        "renames, NPCs and locations above. Finish the remaining steps by hand (reputation "
+                        "changes, Karma on the run page, headlines in Tools > News); rerunning this file "
+                        "will stop at the title check.") from exc
+    print("\nDiscord:\n" + discord_line(run_cfg, karma))
 
+
+def _after_run(site: Site, run: dict, changes: list, karma: dict, pcs: dict, news: list,
+               existing_news: list) -> None:
     if changes:
         res = site.write("POST", "/runs/apply-changes", {"changes": changes},
                          fake={"applied": changes, "errors": []})
@@ -247,8 +260,6 @@ def load(cfg: dict, site: Site) -> None:
             if old["sort_order"] != j * 10:
                 site.write("PATCH", f"/news/{old['id']}", {"sort_order": j * 10})
         print(f"Headlines added: {len(news)} (the ticker leads with them)")
-
-    print("\nDiscord:\n" + discord_line(run_cfg, karma))
 
 
 def main() -> int:

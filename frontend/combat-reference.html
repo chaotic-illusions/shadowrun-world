@@ -100,7 +100,7 @@
           <th class="rng">Long <span class="cr-tn">6</span></th>
           <th class="rng">Extr <span class="cr-tn">9</span></th>
         </tr></thead>
-        <tbody><tr><td colspan="7" class="empty-state">Loading catalog…</td></tr></tbody>
+        <tbody><tr><td colspan="7" class="empty-state">Loading catalog&hellip;</td></tr></tbody>
       </table>
       <p class="cr-foot" id="weaponFoot"></p>
     </div>
@@ -111,7 +111,7 @@
       <table class="cr-tbl" id="armorTbl">
         <colgroup><col style="width:64%"><col style="width:18%"><col style="width:18%"></colgroup>
         <thead><tr><th>Armor</th><th class="num">Ball</th><th class="num">Imp</th></tr></thead>
-        <tbody><tr><td colspan="3" class="empty-state">Loading catalog…</td></tr></tbody>
+        <tbody><tr><td colspan="3" class="empty-state">Loading catalog&hellip;</td></tr></tbody>
       </table>
       <p class="cr-foot">
         <b>Layering:</b> best body piece only &mdash; helmets, shields, forearm guards and subdermal
@@ -159,14 +159,14 @@ const CLASS_GROUPS = [
   { label: 'Assault Cannon',   cat: 'heavy', subs: ['Assault Cannon'] },
   { label: 'Grenade Launcher', cat: 'heavy', subs: ['Grenade Launcher'] },
   { label: 'Missile Launcher', cat: 'heavy', subs: ['Missile Launcher'] },
-  { hdr: 'Melee', note: 'no range bands — Reach applies' },
+  { hdr: 'Melee', note: 'no range bands \u2014 Reach applies' },
   { label: 'Blade',            cat: 'melee', subs: ['Blade'] },
   { label: 'Club',             cat: 'melee', subs: ['Club'] },
   { label: 'Staff',            cat: 'melee', subs: ['Staff'] },
   { label: 'Pole Arm',         cat: 'melee', subs: ['Pole Arm'] },
   { label: 'Whip',             cat: 'melee', subs: ['Whip'] },
   { label: 'Stun Baton',       cat: 'melee', subs: ['Stun Baton', 'Stun Glove'] },
-  { hdr: 'Thrown & projectile', note: 'ranges are × Strength' },
+  { hdr: 'Thrown & projectile', note: 'ranges are \u00d7 Strength' },
   { label: 'Bow',              cat: 'projectile', subs: ['Bow'],            mult: STR_RANGE_MULT.Bow },
   { label: 'Crossbow, medium', cat: 'projectile', subs: ['Crossbow'],       mult: CROSSBOW_MULT.medium },
   { label: 'Throwing Knife',   cat: 'projectile', subs: ['Throwing Knife'], mult: STR_RANGE_MULT['Throwing Knife'] },
@@ -210,7 +210,7 @@ function typicalModes(items) {
   if (!ranked.length) return '';
   // A clear favourite stands alone; a near-tie shows both so the row isn't misleading.
   return ranked[1] && ranked[1][1] >= ranked[0][1] * 0.6
-    ? `${ranked[0][0]} · ${ranked[1][0]}`
+    ? `${ranked[0][0]} \u00b7 ${ranked[1][0]}`
     : ranked[0][0];
 }
 
@@ -247,7 +247,7 @@ function renderClassTable() {
       `<tr>
         <td title="${esc(g.label)}">${esc(g.label)}</td>
         <td class="dmg">${dmg ? esc(dmg) : '<span class="text-dim">varies</span>'}</td>
-        <td class="mode" title="${esc(typicalModes(items))}">${esc(typicalModes(items)) || '—'}</td>
+        <td class="mode" title="${esc(typicalModes(items))}">${esc(typicalModes(items)) || '\u2014'}</td>
         ${rangeCells}
       </tr>`
     );
@@ -259,7 +259,7 @@ function renderClassTable() {
     `<b>Crossbow:</b> light &times;2/&times;8/&times;20/&times;40 &middot; heavy &times;5/&times;15/&times;40/&times;60. ` +
     `<b>Damage</b> is the most common code in each class &mdash; individual weapons vary; the Dossier lists a runner's own.`;
   $('crSub').textContent =
-    `Weapon classes & armor — ${shown} classes from ${WEAPONS.length} weapons in your enabled sourcebooks`;
+    `Weapon classes & armor \u2014 ${shown} classes from ${WEAPONS.length} weapons in your enabled sourcebooks`;
 }
 
 function renderArmor() {
@@ -293,7 +293,7 @@ function renderArmor() {
     const tiers = [...byRating.values()].sort((x, y) => y.b - x.b || y.i - x.i);
     rows.push(`<tr class="grp"><td colspan="3">${esc(grp.label)}</td></tr>`);
     tiers.forEach(t => {
-      const names = t.names.join(' · ');
+      const names = t.names.join(' \u00b7 ');
       rows.push(
         `<tr>
           <td class="wrap" title="${esc(names)}">${esc(names)}</td>

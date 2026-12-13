@@ -453,3 +453,53 @@ def test_rigged_reaction_gets_only_the_vcr(_browser, _frontend_port):
     assert pg.inner_text("#dvInit") == "2D6 / 2D6"               # 1 + Wired 1 | 1 + VCR 1
     assert errors == [], f"JS errors: {errors}"
     ctx.close()
+
+
+def test_add_karma_is_sent_once_and_sheet_writes_carry_the_version(_browser, _frontend_port):
+    """A double-click (or Enter then a click) on Add must award once; every sheet PATCH sends the
+    version it was computed from, so the server can refuse one built on a stale copy."""
+    import time
+
+    ctx = _browser.new_context()
+    ctx.add_init_script("localStorage.clear(); sessionStorage.clear(); localStorage.setItem('sr_admin_token','tok');")
+    pg = ctx.new_page()
+    errors: list[str] = []
+    patches: list[dict] = []
+    awards: list[dict] = []
+    inner = _route_for(patches)
+    char = {**_CHAR, "version": 3}
+
+    def route(r):
+        path = r.request.url.split("?")[0]
+        if path.endswith("/characters/7/award-karma"):
+            awards.append(r.request.post_data_json)
+            time.sleep(0.3)                      # still in flight when the second click lands
+            r.fulfill(json={**char, "good_karma": 35, "version": 4})
+        elif path.endswith("/characters/7") and r.request.method == "GET":
+            r.fulfill(json=char)
+        else:
+            inner(r)
+
+    pg.on("pageerror", lambda exc: errors.append(str(exc)))
+    pg.route("**/*", route)
+    pg.goto(f"http://127.0.0.1:{_frontend_port}/play-sheet.html?id=7")
+    pg.wait_for_selector("#skillList .sk-row", timeout=15000)
+    pg.locator("#addKarmaBtn").click()
+    pg.wait_for_selector("#addKarmaPoints", timeout=5000)
+    pg.fill("#addKarmaPoints", "5")
+    pg.locator("#modalCommitBtn").dblclick()
+    pg.wait_for_selector("#goodKarmaDisplay:has-text('35')", timeout=5000)
+    assert awards == [{"karma": 5}]
+
+    # The next sheet write carries the version the award returned.
+    pg.locator("#manageSkillsBtn").click()
+    pg.wait_for_selector('[data-raise-skill="1"][data-raise-tier="general"]', timeout=5000)
+    pg.locator('[data-raise-skill="1"][data-raise-tier="general"]').click()
+    pg.locator("#modalCommitBtn").click()
+    pg.wait_for_function("() => !document.querySelector('#modalCommitBtn').disabled", timeout=5000)
+    pg.wait_for_timeout(200)
+    # Any write made at load carries the loaded version (3); the raise carries the award's (4).
+    assert all(p.get("expected_version") in (3, 4) for p in patches)
+    assert next(p for p in patches if "skills" in p)["expected_version"] == 4
+    assert errors == [], f"JS errors on the play sheet: {errors}"
+    ctx.close()

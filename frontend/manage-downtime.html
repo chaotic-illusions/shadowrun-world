@@ -171,7 +171,7 @@ function alertMsg(msg, isErr) { showAlert($('globalAlert'), msg, !!isErr); }
 
 // -- the clock: the server's campaign clock is the only one (the page used to keep its own
 // browser-local "Day" counter too, which drifted from it) -------------------------------
-let WORLD_DAY = null;   // last current_tick seen; stamped on jobs as the day they started
+let WORLD_DAY = null;   // last current_tick seen (shown as Day N)
 function renderTick(tick) {
   WORLD_DAY = (tick == null || tick < 0) ? null : Number(tick);
   const t = $('dtTick');
@@ -698,7 +698,6 @@ async function authorizeBuy(it, opts) {
   acq.priceQuoted = opts.priceQuoted;
   acq.taskDays = Math.max(1, opts.days);
   acq.daysRemaining = Math.max(1, opts.days);
-  acq.startedClockDay = WORLD_DAY;
   deck.acq = acq;
   deck.status = 'onorder';
   f.decks[f.idx] = deck;
@@ -727,7 +726,6 @@ async function authorizeBuild(it, opts) {
   acq.taskBonus = opts.taskBonus;
   acq.taskDays = cookDays + instDays;
   acq.daysRemaining = cookDays + instDays;
-  acq.startedClockDay = WORLD_DAY;
   deck.acq = acq;
   deck.status = 'building';
   f.decks[f.idx] = deck;
@@ -750,7 +748,6 @@ async function authorizeCompile(it, opts) {
   job.taskDays = taskDays;
   job.totalDays = taskDays;
   job.daysRemaining = taskDays;
-  job.startedClockDay = WORLD_DAY;
   f.jobs[f.idx] = job;
   _storesWrite(f.stores, COMPILE_JOB_STORE, it.pcId, f.jobs);
   try { await _putState(it.pcId); } catch (e) { return alertMsg('Save failed: ' + (e.message || e), true); }
@@ -851,7 +848,6 @@ async function authorizeFixerProg(it, opts) {
   order.priceQuoted     = opts.priceQuoted;
   order.taskDays        = Math.max(1, opts.days);
   order.daysRemaining   = Math.max(1, opts.days);
-  order.startedClockDay = WORLD_DAY;
   orders[idx] = order;
   _storesWrite(stores, FIXER_PROG_STORE, it.pcId, orders);
   try { await _putState(it.pcId); } catch (e) { return alertMsg('Save failed: ' + (e.message || e), true); }

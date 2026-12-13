@@ -1931,9 +1931,9 @@
     bp_ticks(ctx, cx - 66 * s, cx + 66 * s, cy + 42 * s);
   }
   var BP_ITEMS = [
-    { draw: bp_pistol, cap: 'ARES PREDATOR', spec: 'HEAVY PISTOL // 9M // ¥450' },
-    { draw: bp_bike, cap: 'BMW BLITZEN 2050', spec: 'RACING BIKE // SPD 220 // ¥29,300' },
-    { draw: bp_katana, cap: 'KATANA', spec: 'BLADE // (STR+3)M // ¥1,000' },
+    { draw: bp_pistol, cap: 'ARES PREDATOR', spec: 'HEAVY PISTOL // 9M // \u00a5450' },
+    { draw: bp_bike, cap: 'BMW BLITZEN 2050', spec: 'RACING BIKE // SPD 220 // \u00a529,300' },
+    { draw: bp_katana, cap: 'KATANA', spec: 'BLADE // (STR+3)M // \u00a51,000' },
     { draw: bp_deck, cap: 'FAIRLIGHT EXCALIBUR', spec: 'CYBERDECK // MPCP 12' }
   ];
   function bp_buildStrip(env) {

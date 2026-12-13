@@ -35,9 +35,9 @@ async def _database(path):
         await engine.dispose()
 
 
-async def _leadbelly(sessions, **attrs):
+async def _ironside(sessions, **attrs):
     async with sessions() as db:
-        char = Character(name="Leadbelly", is_pc=True, race="Troll", body=10, quickness=3, strength=9,
+        char = Character(name="Ironside", is_pc=True, race="Troll", body=10, quickness=3, strength=9,
                          charisma=1, intelligence=1, willpower=3, **attrs)
         db.add(char)
         await db.commit()
@@ -47,14 +47,14 @@ async def _leadbelly(sessions, **attrs):
 def test_recording_a_loss_lowers_the_attribute_and_lists_it(tmp_path):
     async def scenario():
         async with _database(tmp_path / "loss.db") as sessions:
-            cid = await _leadbelly(sessions)
+            cid = await _ironside(sessions)
             async with sessions() as db:
                 out = await record_attribute_loss(
-                    cid, AttributeLossCreate(attr="quickness", reason=" Deadly wound, Landslide "), db, "gm")
+                    cid, AttributeLossCreate(attr="quickness", reason=" Deadly wound, Rockfall "), db, "gm")
             assert out["quickness"] == 2
             assert out["version"] == 2   # 1 on insert (version_id_col), +1 for the loss
             [loss] = out["attribute_losses"]
-            assert loss["attr"] == "quickness" and loss["reason"] == "Deadly wound, Landslide"
+            assert loss["attr"] == "quickness" and loss["reason"] == "Deadly wound, Rockfall"
             assert loss["id"] and loss["recorded"]
             async with sessions() as db:   # persisted, and every reader sees it
                 read = await get_character(cid, ADMIN, db)
@@ -66,7 +66,7 @@ def test_recording_a_loss_lowers_the_attribute_and_lists_it(tmp_path):
 def test_reaction_loss_has_no_column_to_lower(tmp_path):
     async def scenario():
         async with _database(tmp_path / "loss.db") as sessions:
-            cid = await _leadbelly(sessions)
+            cid = await _ironside(sessions)
             async with sessions() as db:
                 out = await record_attribute_loss(cid, AttributeLossCreate(attr="reaction", reason="Nerve damage"), db, "gm")
             assert (out["quickness"], out["intelligence"]) == (3, 1)
@@ -78,7 +78,7 @@ def test_reaction_loss_has_no_column_to_lower(tmp_path):
 def test_undo_restores_the_point_and_only_that_entry(tmp_path):
     async def scenario():
         async with _database(tmp_path / "loss.db") as sessions:
-            cid = await _leadbelly(sessions)
+            cid = await _ironside(sessions)
             async with sessions() as db:
                 await record_attribute_loss(cid, AttributeLossCreate(attr="quickness", reason="First"), db, "gm")
             async with sessions() as db:
@@ -100,7 +100,7 @@ def test_undo_restores_the_point_and_only_that_entry(tmp_path):
 def test_an_attribute_at_1_cannot_lose_a_point(tmp_path):
     async def scenario():
         async with _database(tmp_path / "loss.db") as sessions:
-            cid = await _leadbelly(sessions)
+            cid = await _ironside(sessions)
             async with sessions() as db:
                 with pytest.raises(HTTPException) as exc:
                     await record_attribute_loss(cid, AttributeLossCreate(attr="intelligence", reason="x"), db, "gm")
@@ -116,7 +116,7 @@ def test_a_stale_character_is_refused_not_overwritten(tmp_path):
     """The write is guarded on version: a save that landed in between makes it a 409."""
     async def scenario():
         async with _database(tmp_path / "loss.db") as sessions:
-            cid = await _leadbelly(sessions)
+            cid = await _ironside(sessions)
             async with sessions() as db:
                 stale = await db.get(Character, cid)
                 async with sessions() as other:

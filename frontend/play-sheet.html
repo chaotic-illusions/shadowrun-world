@@ -876,24 +876,24 @@ function applyEditGating(){
 
 function renderHeader(){
   $('#hName').textContent = (CHAR.name || '').toUpperCase();
-  $('#hSub').textContent = [CHAR.race, CHAR.gender, CHAR.age, CHAR.archetype].filter(Boolean).join(' · ');
+  $('#hSub').textContent = [CHAR.race, CHAR.gender, CHAR.age, CHAR.archetype].filter(Boolean).join(' \u00b7 ');
   $('#nuyenDisplay').textContent = money(CHAR.nuyen);
 }
 
 // ---------------------------------------------------------------- identity
 function renderIdentity(){
-  $('#idAlias').textContent = CHAR.name || '—';
+  $('#idAlias').textContent = CHAR.name || '\u2014';
   // The real name: sent to the GM and this runner's player, and to everyone once it's known.
   const legal = realName(CHAR);
-  $('#idLegal').textContent = legal ? legal + (CHAR.real_name_known ? '' : ' (hidden)') : '—';
+  $('#idLegal').textContent = legal ? legal + (CHAR.real_name_known ? '' : ' (hidden)') : '\u2014';
   $('#idLegal').title = legal ? (CHAR.real_name_known
     ? `Known: shown everywhere as ${charName(CHAR)}`
     : 'Hidden: only you and the GM see it. Manage to reveal it.') : '';
-  $('#idArchetype').textContent = CHAR.archetype || '—';
-  $('#idRace').textContent = CHAR.race || '—';
-  $('#idSex').textContent = CHAR.gender || '—';
-  $('#idAge').textContent = CHAR.age != null ? CHAR.age : '—';
-  $('#idLifestyle').textContent = CHAR.lifestyle_name || '—';
+  $('#idArchetype').textContent = CHAR.archetype || '\u2014';
+  $('#idRace').textContent = CHAR.race || '\u2014';
+  $('#idSex').textContent = CHAR.gender || '\u2014';
+  $('#idAge').textContent = CHAR.age != null ? CHAR.age : '\u2014';
+  $('#idLifestyle').textContent = CHAR.lifestyle_name || '\u2014';
   $('#idUpkeep').textContent = CHAR.lifestyle_monthly_cost ? money(CHAR.lifestyle_monthly_cost) + '/mo'
     : (CHAR.lifestyle_permanent ? 'Paid outright' : 'No upkeep');
   renderKarmaPool();
@@ -970,7 +970,7 @@ function openAddKarma(){
   initNumSteppers($('#modalBody'));
   $('#addKarmaPoints').addEventListener('input', renderAddKarmaPreview);
   $('#addKarmaPoints').addEventListener('change', renderAddKarmaPreview);
-  $('#addKarmaPoints').addEventListener('keydown', e => { if (e.key === 'Enter') commitAddKarma(); });
+  $('#addKarmaPoints').addEventListener('keydown', e => { if (e.key === 'Enter') commitModalOnce(); });
   renderAddKarmaPreview();
   $('#addKarmaPoints').focus();
   $('#addKarmaPoints').select();
@@ -1295,7 +1295,7 @@ function essenceOrBioIndexBlocked(bucket, line, fromLine){
   } else if (bucket === 'bio') {
     const delta = ownedBioIndex(line) - (fromLine ? ownedBioIndex(fromLine) : 0);
     const cap = karmaBaseAttr('body');
-    if (ownedBioIndexTotal() + delta > cap + 1e-9) return `${line.n} (would exceed Body Index — max ${cap})`;
+    if (ownedBioIndexTotal() + delta > cap + 1e-9) return `${line.n} (would exceed Body Index \u2014 max ${cap})`;
   }
   return null;
 }
@@ -1304,7 +1304,7 @@ function renderAttributes(){
   $('#atB').textContent = CHAR.body; $('#atQ').textContent = CHAR.quickness; $('#atS').textContent = CHAR.strength;
   $('#atCH').textContent = CHAR.charisma; $('#atINT').textContent = CHAR.intelligence; $('#atW').textContent = CHAR.willpower;
   $('#dvEssence').textContent = Number(CHAR.essence||0).toFixed(2);
-  $('#dvMagic').textContent = CHAR.magic_rating > 0 ? CHAR.magic_rating : '—';
+  $('#dvMagic').textContent = CHAR.magic_rating > 0 ? CHAR.magic_rating : '\u2014';
   const { reactionPhys, initDicePhys, reactionRig, combatPool, vcr, matrix } = reactionInit();
   // Physical, then Rigged (Vehicle Control Rig) if owned, then Matrix (jacked into the primary
   // deck) if owned -- same slash-separated convention as a rigger's Phys/Rig split, extended with
@@ -1380,10 +1380,10 @@ function openAttrLosses(){
       <div class="field"><label for="lossAttr">Attribute</label>
         <select id="lossAttr">${Object.entries(LOSS_ATTRS).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div>
       <div class="field"><label for="lossReason">Reason</label>
-        <input type="text" id="lossReason" maxlength="200" placeholder="e.g. Deadly wound, Landslide"></div>
+        <input type="text" id="lossReason" maxlength="200" placeholder="e.g. Deadly wound"></div>
     </div>`;
   $$('[data-undo-loss]').forEach(b => b.onclick = () => undoAttrLoss(b.dataset.undoLoss));
-  $('#lossReason').addEventListener('keydown', e => { if (e.key === 'Enter') commitAttrLoss(); });
+  $('#lossReason').addEventListener('keydown', e => { if (e.key === 'Enter') commitModalOnce(); });
 }
 async function sendAttrLoss(method, path, body){
   try {
@@ -1657,7 +1657,7 @@ function renderMatrix(){
     // table (deckBems) for a bare gear.matrix line that never got a full spec in Deck Workshop.
     const bems = r.persona || (mpcp ? deckBems(mpcp) : null);
     const bemsStr = bems ? ` &middot; Bod ${bems[0]}/Eva ${bems[1]}/Mask ${bems[2]}/Sen ${bems[3]}` : '';
-    return `<div class="armor-slot-group"><div class="armor-slot-head">${esc(r.n)}${r.tag}</div><div class="ps-stat-row"><span class="k">MPCP</span><span class="v">${r.mpcp ?? '—'}${bemsStr}</span></div></div>`;
+    return `<div class="armor-slot-group"><div class="armor-slot-head">${esc(r.n)}${r.tag}</div><div class="ps-stat-row"><span class="k">MPCP</span><span class="v">${r.mpcp ?? '\u2014'}${bemsStr}</span></div></div>`;
   }).join('');
 
   $('#matrixPanel').style.display = (rows.length || (DECK_WORKSHOP_PROGRAMS||[]).length) ? '' : 'none';
@@ -1755,12 +1755,12 @@ function weaponModEntries(w, cat, weapons){
 // Strength-based catalog codes resolved to numbers: "(STR+2)M Stun" at Strength 5 -> "7M Stun".
 // "(STR Min...)" is a bow's own Strength Minimum (weaponStrengthMin, shared.js -- SR2 p.238);
 // melee and thrown weapons use the wielder's Strength. A code we can't resolve (no rating on the
-// bow, or a form like "(STR÷2)L") shows as printed. Shock weapons' damage is always Stun (SR2
+// bow, or a form like "(STR/2)L") shows as printed. Shock weapons' damage is always Stun (SR2
 // p.103), which a taser's catalog code ("10S") doesn't spell out.
 function weaponDamage(w, cat){
   let dmg = String(cat.dmg || '');
   if (cat.sub === 'Taser' && /^\d+[LMSD]$/.test(dmg)) dmg += ' Stun';
-  const m = dmg.match(/^\(STR( Min)?\s*(?:([+\-–])\s*(\d+))?\)(.*)$/i);
+  const m = dmg.match(/^\(STR( Min)?\s*(?:([+\-\u2013])\s*(\d+))?\)(.*)$/i);
   if (!m) return dmg;
   const str = Number(m[1] ? weaponStrengthMin(w, cat) : CHAR.strength);
   if (!str) return dmg;
@@ -1872,11 +1872,11 @@ function setConsumableCount(name, total){
   });
 }
 // The ammo's damage as fired from each owned weapon that takes it -- just the code when only one
-// weapon can fire it, one line per weapon (named) when several can, "—" when none is owned.
+// weapon can fire it, one line per weapon (named) when several can, "--" when none is owned.
 function ammoDmgCell(g, weapons){
   const byWeapon = ammoDamageByWeapon(g.n, weapons);
-  if (!byWeapon) return esc(g.cat.dmg || '—');
-  if (!byWeapon.length) return '—';
+  if (!byWeapon) return esc(g.cat.dmg || '\u2014');
+  if (!byWeapon.length) return '\u2014';
   if (byWeapon.length === 1) return `<span title="${esc(byWeapon[0].weapon)}">${esc(byWeapon[0].dmg)}</span>`;
   return byWeapon.map(o => `<div>${esc(o.dmg)} <span class="ammo-gun">${esc(o.weapon)}</span></div>`).join('');
 }
@@ -1920,11 +1920,11 @@ function unarmedRow(){
     : codes.map(c => `<div>${esc(c.dmg)}${c.note ? ` <span class="ammo-gun">${esc(c.note)}</span>` : ''}</div>`).join('');
   const skill = (CHAR.skills || []).find(s => s.name === 'Unarmed Combat');
   const rating = skill ? Number(skill.rating) || 0 : 0;
-  const roll = rating > 0 ? `Unarmed Combat ${rating} · TN 4`
-    : `Untrained: Quickness ${Number(CHAR.quickness) || 0} · TN 6`;
+  const roll = rating > 0 ? `Unarmed Combat ${rating} \u00b7 TN 4`
+    : `Untrained: Quickness ${Number(CHAR.quickness) || 0} \u00b7 TN 6`;
   return `<tr><td>Unarmed<div class="dim-meta" style="font-size:.66rem;" title="Opposed melee test (SR2 p.100); a Complex Action (p.83)">${esc(roll)}</div></td>
     <td>Unarmed</td><td></td><td>${dmgCell}</td><td></td><td>-</td><td>-</td><td></td><td></td><td></td>
-    <td><span class="dim-meta" style="font-size:.72rem;">—</span></td><td></td></tr>`;
+    <td><span class="dim-meta" style="font-size:.72rem;">\u2014</span></td><td></td></tr>`;
 }
 function renderWeapons(){
   const weapons = (CHAR.gear && CHAR.gear.weapons) || [];
@@ -1951,14 +1951,14 @@ function renderWeapons(){
       if (holsterBonus) parts.push(`Holster +${holsterBonus}`);
       if (coatBonus.flat) parts.push(`Coat +${coatBonus.flat}`);
       if (coatBonus.pct && base >= coatBonus.minRating) parts.push(`Coat +${coatBonus.pct}%`);
-      if (parts.length > 1) concealTitle = ` title="${esc(parts.join(' · '))}"`;
+      if (parts.length > 1) concealTitle = ` title="${esc(parts.join(' \u00b7 '))}"`;
     }
     const modEntries = weaponModEntries(w, cat, weapons);
     const modsList = modEntries.map(m => m.n).join(', ');
-    const modsTitle = modEntries.map(m => m.benefit ? `${m.n} — ${m.benefit}` : m.n).join('\n');
+    const modsTitle = modEntries.map(m => m.benefit ? `${m.n} \u2014 ${m.benefit}` : m.n).join('\n');
     return `<tr><td>${esc(w.n)}${equipped ? '<span class="equip-badge">(E)</span>' : ''}</td><td>${esc(cat.sub||'')}</td><td>${esc(cat.mode||'')}</td><td>${esc(weaponDamage(w, cat))}</td>
       <td>${esc(cat.ammo||'')}</td><td${concealTitle}>${concealCell}</td><td>${esc(short)}</td><td>${esc(med)}</td><td>${esc(long)}</td><td>${esc(extreme)}</td>
-      <td><span class="dim-meta" style="font-size:.72rem;white-space:normal;"${modsTitle ? ` title="${esc(modsTitle)}"` : ''}>${modsList ? esc(modsList) : '—'}</span></td>
+      <td><span class="dim-meta" style="font-size:.72rem;white-space:normal;"${modsTitle ? ` title="${esc(modsTitle)}"` : ''}>${modsList ? esc(modsList) : '\u2014'}</span></td>
       <td style="white-space:nowrap;">${CAN_EDIT && weaponModdable(cat) ? `<button type="button" class="btn btn-amber btn-sm" data-mod-weapon="${esc(w.id)}">MOD</button>` : ''}</td></tr>`;
   }).join('');
   $$('[data-mod-weapon]').forEach(b => b.onclick = () => openManageWeaponMods(b.dataset.modWeapon));
@@ -1992,7 +1992,7 @@ function renderGear(){
   });
   if (!grouped.length) { $('#gearList').innerHTML = '<p class="empty-state">No gear owned.</p>'; return; }
   $('#gearList').innerHTML = grouped.map(g => {
-    const label = (g.kind ? `${g.n} - ${g.kind}` : g.n) + (g.qty > 1 ? ` ×${g.qty}` : '') + (g.mount ? ` — mounted on ${g.mount}` : '');
+    const label = (g.kind ? `${g.n} - ${g.kind}` : g.n) + (g.qty > 1 ? ` \u00d7${g.qty}` : '') + (g.mount ? ` \u2014 mounted on ${g.mount}` : '');
     // Weapon accessories (Laser Sight, Gas-Vent, Smartgun System, ...) show what they grant right
     // here -- looked up live by name, so it shows for anything already owned, not just new buys.
     const note = WEAPON_MOD_NOTES[g.n];
@@ -2057,7 +2057,7 @@ function renderVehicle(){
   if (!v) { $('#noVehicle').style.display = ''; $('#vehicleFields').style.display = 'none'; return; }
   $('#noVehicle').style.display = 'none'; $('#vehicleFields').style.display = '';
   const cat = vehicleStatMap(VEHICLE_CAT.get(v.n) || {});
-  $('#vehName').textContent = v.n; $('#vehType').textContent = v.sub || '—';
+  $('#vehName').textContent = v.n; $('#vehType').textContent = v.sub || '\u2014';
   $('#vehHandling').value = v.handling ?? cat.handling ?? '';
   $('#vehSpeed').value = v.speed ?? cat.speed ?? '';
   $('#vehAccel').value = v.accel ?? cat.accel ?? '';
@@ -2066,8 +2066,8 @@ function renderVehicle(){
   $('#vehSig').value = v.sig ?? cat.sig ?? '';
   // Autonav (civilian autopilot) and Pilot (drone autonomy) are mutually exclusive in the catalog --
   // every entry carries both keys but only one is ever populated (drones get Pilot, everything else
-  // gets Autonav; the other reads "—"). Show whichever one actually applies, dynamically labeled.
-  const isDash = x => x == null || ['', '—', '-'].includes(String(x).trim());
+  // gets Autonav; the other reads "--"). Show whichever one actually applies, dynamically labeled.
+  const isDash = x => x == null || ['', '\u2014', '-'].includes(String(x).trim());
   const usePilot = !isDash(cat.pilot);
   $('#vehAutopilotLabel').textContent = usePilot ? 'Pilot' : 'Autonav';
   $('#vehAutopilot').value = v.autopilot ?? (usePilot ? cat.pilot : cat.autonav) ?? '';
@@ -2180,7 +2180,7 @@ function openSpellInfo(name){
 }
 function openPowerInfo(name){
   const owned = (CHAR.adept_powers || []).find(p => p.name === name);
-  showInfoModal(`// POWER — ${name}`, powerInfoBody(POWER_CAT.get(name), owned));
+  showInfoModal(`// POWER \u2014 ${name}`, powerInfoBody(POWER_CAT.get(name), owned));
 }
 // Spell foci bonded to this spell -- a Specific Spell Focus for it, or a Spell Category Focus for its
 // category. Each adds its Rating in dice to the Sorcery and Drain Resistance tests for the spell; it
@@ -2199,9 +2199,9 @@ function renderMagic(){
   $('#magicPanel').style.display = awakened ? '' : 'none';
   if (!awakened) return;
   const isAdept = CHAR.magic_type === 'Adept';
-  $('#magicType').textContent = CHAR.magic_type || '—';
-  $('#magicTradition').textContent = CHAR.tradition || '—';
-  $('#magicTotem').textContent = CHAR.totem || '—';
+  $('#magicType').textContent = CHAR.magic_type || '\u2014';
+  $('#magicTradition').textContent = CHAR.tradition || '\u2014';
+  $('#magicTotem').textContent = CHAR.totem || '\u2014';
   $('#spellsWrap').style.display = isAdept ? 'none' : '';
   $('#powersWrap').style.display = isAdept ? '' : 'none';
   if (!isAdept) {
@@ -2210,25 +2210,25 @@ function renderMagic(){
       const cat = SPELL_CAT.get(s.name) || {};
       const category = s.cat || cat.cat;
       const drain = spellDrainTest(cat, s.force, CHAR.magic_rating || 0);
-      const drainCell = !drain ? esc(cat.drn || '—')
+      const drainCell = !drain ? esc(cat.drn || '\u2014')
         : (drain.level === 'Wound' ? `${drain.tn} <span class="drain-note">at wound level</span>` : `${drain.tn}${drain.level}`)
           + (drain.physical ? ' <span class="drain-phys">Physical</span>' : '');
       const foci = spellFoci(s.name, category);
       const fociCell = foci.length
         ? `<span class="spell-focus" title="${esc(foci.map(f => `${f.n || f.type} R${Number(f.rating)||1}`).join(', '))}: extra dice for casting and Drain Resistance">+${foci.reduce((t, f) => t + (Number(f.rating)||1), 0)}</span>`
-        : '—';
+        : '\u2014';
       // A spell marked as needing a fetish can't be cast without one of its category (shared.js
       // ownsFetishFor) -- any owned fetish of that category will do.
-      const fetishCell = !s.fetish ? '—'
+      const fetishCell = !s.fetish ? '\u2014'
         : ownsFetishFor(CHAR.gear, category)
           ? `<span class="text-green" title="Needs a ${esc(spellCatLabel(category))} fetish to cast; one is owned">Needed</span>`
           : `<span class="text-red" title="Needs a ${esc(spellCatLabel(category))} fetish to cast; none owned">Needed &middot; none owned</span>`;
-      return `<tr><td><a href="#" class="info-link" data-spellinfo="${esc(s.name)}">${esc(s.name)}</a></td><td>${category ? esc(titleCase(category)) : '—'}</td><td>${s.force ?? '—'}</td><td>${drainCell}</td><td>${fociCell}</td><td>${fetishCell}</td></tr>`;
+      return `<tr><td><a href="#" class="info-link" data-spellinfo="${esc(s.name)}">${esc(s.name)}</a></td><td>${category ? esc(titleCase(category)) : '\u2014'}</td><td>${s.force ?? '\u2014'}</td><td>${drainCell}</td><td>${fociCell}</td><td>${fetishCell}</td></tr>`;
     }).join('') : `<tr><td colspan="6" class="empty-state">No spells known.</td></tr>`;
   }
   const powers = CHAR.adept_powers || [];
   $('#powersTbl tbody').innerHTML = powers.length ? powers.map(p =>
-    `<tr><td><a href="#" class="info-link" data-powerinfo="${esc(p.name)}">${esc(p.name)}</a>${powerAttrLabel(p)}</td><td>${p.rated ? (p.lvl||1) : '—'}</td><td>${powerCostLabel(p) ?? '—'}</td></tr>`
+    `<tr><td><a href="#" class="info-link" data-powerinfo="${esc(p.name)}">${esc(p.name)}</a>${powerAttrLabel(p)}</td><td>${p.rated ? (p.lvl||1) : '\u2014'}</td><td>${powerCostLabel(p) ?? '\u2014'}</td></tr>`
   ).join('') : `<tr><td colspan="3" class="empty-state">No powers.</td></tr>`;
 }
 // Total PP an owned power cost (shared.js adeptPowerCost), or null when it can't be told -- a
@@ -2292,13 +2292,13 @@ async function applyDamage(kind, amount, patch = {}){
     const spill = total - 10;
     CHAR[key] = 10; patch[key] = 10;
     if (kind === 'stun'){
-      showAlert($('#alert'), `Stun maxed — ${spill} spills into Physical`, false);
+      showAlert($('#alert'), `Stun maxed \u2014 ${spill} spills into Physical`, false);
       await applyDamage('phys', spill, patch);   // accumulates into the same patch and sends it
       return;
     } else {
       CHAR.physical_overflow = Math.min((CHAR.physical_overflow||0) + spill, CHAR.body||0);
       patch.physical_overflow = CHAR.physical_overflow;
-      showAlert($('#alert'), `Physical maxed — ${spill} spills into Overflow`, false);
+      showAlert($('#alert'), `Physical maxed \u2014 ${spill} spills into Overflow`, false);
     }
   } else {
     CHAR[key] = total; patch[key] = total;
@@ -2341,9 +2341,18 @@ function setDmgMode(mode){
 // ---------------------------------------------------------------- PATCH helpers
 // Resolves true once the server has the change; on failure shows the error (in `alertEl`, e.g. a
 // modal's own alert) and resolves false, so callers can keep local state in step with the server.
-async function patchChar(fields, alertEl){
+// Every sheet write sends the version it was computed from, so a write based on a stale copy (the
+// GM awarded Karma or recorded a loss since the sheet loaded) is refused (409) instead of
+// overwriting it. Writes queue one after another so each carries the version the last one returned.
+let _patchChain = Promise.resolve();
+function patchChar(fields, alertEl){
+  const run = () => patchCharNow(fields, alertEl);
+  return (_patchChain = _patchChain.then(run, run));
+}
+async function patchCharNow(fields, alertEl){
   try {
-    const res = await apiFetch(`/characters/${CHAR.id}`, { method: 'PATCH', body: JSON.stringify(fields) });
+    const res = await apiFetch(`/characters/${CHAR.id}`, { method: 'PATCH',
+      body: JSON.stringify({ ...fields, expected_version: CHAR.version }) });
     if (!res.ok) await apiThrow(res);
     const updated = await res.json();
     Object.assign(CHAR, updated);
@@ -2489,7 +2498,7 @@ function renderManageAttrs(){
     const key = b.dataset.raise, cost = Number(b.dataset.cost);
     const max = racialMaxAttr(key);
     if (max != null && draft[key] >= max) return;
-    if (draft.good_karma < cost) { showAlert($('#modalAlert'), `Not enough karma — need ${cost}, have ${draft.good_karma}.`, true, true); return; }
+    if (draft.good_karma < cost) { showAlert($('#modalAlert'), `Not enough karma \u2014 need ${cost}, have ${draft.good_karma}.`, true, true); return; }
     draft.good_karma -= cost;
     draft[key] += 1;
     draft.spent['attr:' + key] = (draft.spent['attr:' + key] || 0) + cost;
@@ -2572,7 +2581,7 @@ function renderManageSkills(){
       <span class="v computed" style="color:${draft.good_karma<0?'var(--red)':'var(--cyan)'};">${draft.good_karma}</span></div>` + blocks;
 
   const buy = (s, cost, apply) => {
-    if (draft.good_karma < cost) { showAlert($('#modalAlert'), `Not enough karma — need ${cost}, have ${draft.good_karma}.`, true, true); return; }
+    if (draft.good_karma < cost) { showAlert($('#modalAlert'), `Not enough karma \u2014 need ${cost}, have ${draft.good_karma}.`, true, true); return; }
     apply();
     draft.good_karma -= cost;
     draft.spent['skill:' + s.name] = (draft.spent['skill:' + s.name] || 0) + cost;
@@ -2673,10 +2682,10 @@ function renderManageWeapons(){
       </span></div>`;
   }).join('') || '<p class="empty-state">No weapons owned.</p>';
   // Consumables stack here too, one row per name with its total. Spending happens on the sheet's
-  // count stepper, so ✕ here discards the whole stack.
+  // count stepper, so the x button here discards the whole stack.
   const consumables = groupConsumables(weapons);
   const ammoRows = consumables.length ? `<div class="armor-slot-head mt-10">Ammunition &amp; Explosives</div>` + consumables.map(g =>
-    `<div class="ps-stat-row"><span class="k">${esc(g.n)} — ${g.count}</span>
+    `<div class="ps-stat-row"><span class="k">${esc(g.n)} \u2014 ${g.count}</span>
       <button class="row-x" data-remove-consumable="${esc(g.n)}" title="Remove all">&#10005;</button></div>`
   ).join('') : '';
   $('#modalBody').innerHTML = rows + ammoRows + buyShortcutRow('weapons', 'Buy Weapon');
@@ -2912,7 +2921,7 @@ function openManageWeaponMods(weaponId){
   const weapons = (CHAR.gear && CHAR.gear.weapons) || [];
   const host = weapons.find(w => w.id === weaponId);
   if (!host) return;
-  openModal('weaponmods', `// Mods — ${host.n}`, false);
+  openModal('weaponmods', `// Mods \u2014 ${host.n}`, false);
   renderManageWeaponMods(weaponId);
 }
 function renderManageWeaponMods(weaponId){
@@ -3135,11 +3144,11 @@ async function purchaseGear(entries){
         if (armCount === 0) { skipped.push(`${item.n} (needs a cyberarm)`); continue; }
         if (ownedCybergunCount(gear) >= cap) { skipped.push(`${item.n} (max ${cap} cyberguns for your cyberarms)`); continue; }
       }
-      if (item.n === 'Cyber Limb — Increased Strength' && ownedCyberLimbSlotCount(gear, 'Arm') === 0) {
+      if (item.n === 'Cyber Limb \u2014 Increased Strength' && ownedCyberLimbSlotCount(gear, 'Arm') === 0) {
         skipped.push(`${item.n} (needs a cyberarm)`);
         continue;
       }
-      if (item.n === 'Cyber Limb — Increased Quickness' && ownedCyberLimbSlotCount(gear, 'Leg') === 0) {
+      if (item.n === 'Cyber Limb \u2014 Increased Quickness' && ownedCyberLimbSlotCount(gear, 'Leg') === 0) {
         skipped.push(`${item.n} (needs a cyberleg)`);
         continue;
       }
@@ -3187,28 +3196,28 @@ async function purchaseGear(entries){
         // Own a library: same skill at different ratings is fine (different chips), but an
         // exact (item, skill, rating) duplicate would just be the identical chip twice.
         if (dupeCheck(gear, bucket, item.n, [['skill', line.skill], ['rating', line.rating, 'num']])) {
-          skipped.push(`${item.n} — ${line.skill} R${line.rating} (already owned)`); continue;
+          skipped.push(`${item.n} \u2014 ${line.skill} R${line.rating} (already owned)`); continue;
         }
       }
       if (item.n === 'Reflex Recorder (Concentration)' || item.n === 'Reflex Recorder (General)') {
         await assignReflexRecorderSkill(line, item);
         if (line.skill == null) { skipped.push(`${item.n} (no skill chosen)`); continue; }
         if (dupeCheck(gear, bucket, item.n, [['skill', line.skill]])) {
-          skipped.push(`${item.n} — ${line.skill} (already owned)`); continue;
+          skipped.push(`${item.n} \u2014 ${line.skill} (already owned)`); continue;
         }
       }
       if (item.n === 'Kit' || item.n === 'Shop' || item.n === 'Facility') {
         await assignGearType(line, item);
         if (line.kind == null) { skipped.push(`${item.n} (no type chosen)`); continue; }
         if (dupeCheck(gear, bucket, item.n, [['kind', line.kind, 'ci']])) {
-          skipped.push(`${item.n} — ${line.kind} (already owned)`); continue;
+          skipped.push(`${item.n} \u2014 ${line.kind} (already owned)`); continue;
         }
       }
       if (item.n === 'Specific Spell Focus' || item.n === 'Spell Category Focus' || item.n === 'Spirit Focus' || item.n === 'Spell Lock') {
         await assignFocusTarget(line, item);
         if (line.target == null) { skipped.push(`${item.n} (no target chosen)`); continue; }
         if (dupeCheck(gear, bucket, item.n, [['target', line.target, 'ci']])) {
-          skipped.push(`${item.n} — ${line.target} (already owned)`); continue;
+          skipped.push(`${item.n} \u2014 ${line.target} (already owned)`); continue;
         }
       }
       if (item.n === 'Power Focus' && rating != null) {
@@ -3319,7 +3328,7 @@ function renderManageMagic(){
   const updatePreview = () => {
     const info = spellCostInfo(Number($('#mgSpellForce').value) || 1);
     $('#mgSpellPreview').textContent =
-      `${money(info.nuyen)} and ${info.karma} Karma (you have ${CHAR.good_karma || 0}) — ${info.days} day${info.days === 1 ? '' : 's'} ÷ successes — Sorcery + Magical Theory vs TN ${info.tn}`;
+      `${money(info.nuyen)} and ${info.karma} Karma (you have ${CHAR.good_karma || 0}) \u2014 ${info.days} day${info.days === 1 ? '' : 's'} \u00f7 successes \u2014 Sorcery + Magical Theory vs TN ${info.tn}`;
     // Hermetic mages learn from a hermetic library (gear catalog "Hermetic Library"). Informational
     // only -- the app never blocks the purchase, since a library can be borrowed.
     const lib = $('#mgSpellLibrary');
@@ -3349,7 +3358,7 @@ function renderManageMagic(){
     const cat = SPELL_CAT.get(name) || {};
     const info = spellCostInfo(force);
     const karma = CHAR.good_karma || 0;
-    if (karma < info.karma) { showAlert($('#modalAlert'), `Not enough karma — need ${info.karma}, have ${karma}.`, true, true); return; }
+    if (karma < info.karma) { showAlert($('#modalAlert'), `Not enough karma \u2014 need ${info.karma}, have ${karma}.`, true, true); return; }
     // Disable for the duration of the request -- without this, two rapid clicks both read the same
     // pre-patch CHAR.nuyen before either PATCH resolves, learning the spell twice while nuyen is
     // only deducted once. Mirrors gear-picker.js's own Buy button, which guards for this same reason.
@@ -3363,7 +3372,7 @@ function renderManageMagic(){
       if (!(await patchChar(fields, $('#modalAlert')))) return;
       if (cs) CHAR.chargen_state = cs;
       renderMagic(); renderHeader(); renderIdentity(); renderManageMagic();
-      showAlert($('#modalAlert'), `>> LEARNED // ${name} (Force ${force}) — ${money(info.nuyen)}, ${info.karma} Karma`, false, true);
+      showAlert($('#modalAlert'), `>> LEARNED // ${name} (Force ${force}) \u2014 ${money(info.nuyen)}, ${info.karma} Karma`, false, true);
     } finally {
       buyBtn.disabled = false;
     }
@@ -3372,6 +3381,17 @@ function renderManageMagic(){
 }
 
 // ---- shared commit/cancel ----
+// One commit at a time: a double-click, or Enter then a click, must not send an award, a loss or a
+// donation twice. The button stays disabled until the request settles.
+let _modalCommitting = false;
+async function commitModalOnce(){
+  if (_modalCommitting) return;
+  _modalCommitting = true;
+  const btn = $('#modalCommitBtn');
+  if (btn) btn.disabled = true;
+  try { await commitModal(); }
+  finally { _modalCommitting = false; if (btn) btn.disabled = false; }
+}
 async function commitModal(){
   if (currentModalMode === 'donate') return commitDonation();
   if (currentModalMode === 'addkarma') return commitAddKarma();
@@ -3465,7 +3485,7 @@ function wireStatic(){
   $('#manageGearBtn').onclick = openManageGear;
   $('#manageMagicBtn').onclick = openManageMagic;
   $('#manageCyberBtn').onclick = openManageCyber;
-  $('#modalCommitBtn').onclick = commitModal;
+  $('#modalCommitBtn').onclick = commitModalOnce;
   $('#modalCancelBtn').onclick = cancelModal;
 
   $$('#dmgHealToggle .seg-btn').forEach(b => b.onclick = () => setDmgMode(b.dataset.mode));

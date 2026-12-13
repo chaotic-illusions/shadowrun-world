@@ -108,7 +108,7 @@
 
 <script>
 "use strict";
-const DOT = " · ";
+const DOT = " \u00b7 ";
 let VEHICLE_CLASSES = {};   // read by vehicleSkillCategory() in catalog-taxonomy.js
 
 const SPELL_GROUP_ORDER = ["Combat", "Detection", "Health", "Illusion", "Manipulation"];
@@ -245,8 +245,8 @@ function itemCost(k, it) {
   if (k === "spells") return it.drn || "";
   if (k === "adept_powers") return it.pp || "";
   if (k === "metatypes" || k === "totems") return "";
-  if (k === "matrix" && it.cat === "program") return `×${it.mult}`;
-  // Rated items list their cheapest level ("¥105,000+"); the inspector has the full table.
+  if (k === "matrix" && it.cat === "program") return `\u00d7${it.mult}`;
+  // Rated items list their cheapest level ("Y105,000+"); the inspector has the full table.
   const first = it.rated && Array.isArray(it.costTbl) ? it.costTbl[0] : it.rated && it.costUnit != null ? it.costUnit : null;
   if (first != null) return money(parseNum(first)) + "+";
   return it.cost != null ? money(parseNum(it.cost)) + (it.rated ? "+" : "") : "";
@@ -303,7 +303,7 @@ const blk = (title, lines) => lines && lines.length
   ? `<div class="gc-blk"><h5>${esc(title)}</h5><ul>${lines.map(x => `<li>${esc(String(x))}</li>`).join("")}</ul></div>` : "";
 const chip = (k, v) => v === undefined || v === null || v === "" ? "" : `<span><b>${esc(k)}</b> ${esc(String(v))}</span>`;
 const srcLine = it => it.src ? `${it.src}${it.pg ? " p." + it.pg : ""}` : "";
-const isNA = v => v === null || v === "" || ["NA", "N/A", "-", "—"].includes(String(v).toUpperCase());
+const isNA = v => v === null || v === "" || ["NA", "N/A", "-", "\u2014"].includes(String(v).toUpperCase());
 
 function statLine(it) {
   if (Array.isArray(it.stats) && it.stats.length)
@@ -325,12 +325,12 @@ function ratingTable(it, essLabel) {
     : it.costUnit != null ? parseNum(it.costUnit) * r : it.cost != null ? parseNum(it.cost) : null;
   const cols = [
     { h: it.rateLabels ? "Size" : "Rating", v: r => it.rateLabels ? (it.rateLabels[r - 1] ?? r) : r },
-    { h: "Cost", v: r => cost(r) != null ? money(cost(r)) : "—" },
+    { h: "Cost", v: r => cost(r) != null ? money(cost(r)) : "\u2014" },
   ];
-  if (Array.isArray(it.essTbl)) cols.push({ h: essLabel, v: r => col(it.essTbl, r) ?? "—" });
-  if (Array.isArray(it.karmaTbl)) cols.push({ h: "Bond Karma", v: r => col(it.karmaTbl, r) ?? "—" });
-  if (Array.isArray(it.availTbl)) cols.push({ h: "Avail", v: r => col(it.availTbl, r) ?? it.avail ?? "—" });
-  if (Array.isArray(it.indexTbl)) cols.push({ h: "Index", v: r => col(it.indexTbl, r) ?? it.index ?? "—" });
+  if (Array.isArray(it.essTbl)) cols.push({ h: essLabel, v: r => col(it.essTbl, r) ?? "\u2014" });
+  if (Array.isArray(it.karmaTbl)) cols.push({ h: "Bond Karma", v: r => col(it.karmaTbl, r) ?? "\u2014" });
+  if (Array.isArray(it.availTbl)) cols.push({ h: "Avail", v: r => col(it.availTbl, r) ?? it.avail ?? "\u2014" });
+  if (Array.isArray(it.indexTbl)) cols.push({ h: "Index", v: r => col(it.indexTbl, r) ?? it.index ?? "\u2014" });
   const rows = [];
   for (let r = min; r <= max; r++) rows.push(`<tr>${cols.map(c => `<td>${esc(String(c.v(r)))}</td>`).join("")}</tr>`);
   return `<div class="gc-blk"><h5>By rating</h5><table class="rf-tbl"><tr>${cols.map(c => `<th>${esc(c.h)}</th>`).join("")}</tr>${rows.join("")}</table></div>`;
@@ -340,7 +340,7 @@ function itemBody(k, it) {
   const essLabel = k === "bioware" ? "Body Index" : "Essence";
   const meta = [];
   if (!it.rated || (!it.costTbl && it.costUnit == null)) meta.push(chip("Cost", it.cost != null ? money(parseNum(it.cost)) : null));
-  if (it.rated && it.costUnit != null && !it.costTbl) meta.push(chip("Cost", `${money(parseNum(it.costUnit))} × Rating`));
+  if (it.rated && it.costUnit != null && !it.costTbl) meta.push(chip("Cost", `${money(parseNum(it.costUnit))} \u00d7 Rating`));
   if (it.karma) meta.push(chip("Bond Karma", it.karma));
   meta.push(chip(essLabel, it.ess != null ? it.ess : it.bio));
   meta.push(chip("Avail", it.avail), chip("Street Index", it.index), chip("Legal", it.legal), chip("Source", srcLine(it)));
@@ -349,7 +349,7 @@ function itemBody(k, it) {
   const opts = Array.isArray(it.options) && it.options.length
     ? blk("Options", it.options.map(o => [o.n, money(parseNum(o.cost)),
         o.ess != null ? o.ess + " Ess" : "", o.avail ? "Avail " + o.avail : "", o.index != null ? "Index " + o.index : ""]
-        .filter(Boolean).join(DOT) + (o.desc ? ` — ${o.desc}` : ""))) : "";
+        .filter(Boolean).join(DOT) + (o.desc ? ` \u2014 ${o.desc}` : ""))) : "";
   return `${sl ? `<div class="gc-stat">${sl}</div>` : ""}
     <div class="gc-meta">${meta.join("")}</div>
     ${it.desc ? `<div class="gc-desc">${esc(it.desc)}</div>` : ""}
@@ -363,9 +363,9 @@ function programBody(it) {
     const size = r * r * it.mult, band = MatrixPrograms.priceBand(r), base = size * MatrixPrograms.pricePerMp(r);
     rows.push(`<tr><td>${r}</td><td>${size} Mp</td><td>${money(base)}</td><td>${money(Math.round(base * band.streetIndex))}</td><td>${esc(band.availStr)}</td><td>${band.streetIndex}</td></tr>`);
   }
-  const atk = it._key === "attack" ? Object.entries(MatrixPrograms.attackDamageMultipliers).map(([d, m]) => `${d} ×${m}`).join(DOT) : "";
+  const atk = it._key === "attack" ? Object.entries(MatrixPrograms.attackDamageMultipliers).map(([d, m]) => `${d} \u00d7${m}`).join(DOT) : "";
   const optNames = (it._opts || []).map(id => (MatrixPrograms.options.find(o => o.id === id) || {}).label || id);
-  return `<div class="gc-meta">${chip("Multiplier", "×" + it.mult)}${chip("Size", "Rating² × multiplier Mp")}${atk ? chip("Attack by damage", atk) : ""}</div>
+  return `<div class="gc-meta">${chip("Multiplier", "\u00d7" + it.mult)}${chip("Size", "Rating\u00b2 \u00d7 multiplier Mp")}${atk ? chip("Attack by damage", atk) : ""}</div>
     <div class="gc-desc" style="white-space:pre-line">${esc(it.desc)}</div>
     ${optNames.length ? blk("Allowed options", [optNames.join(", ")]) : ""}
     <div class="gc-blk"><h5>By rating (no options, Attack at Light)</h5>
@@ -374,16 +374,16 @@ function programBody(it) {
 }
 
 function totemBody(it) {
-  return [statRow("Environment", esc(it.env || "—")), statRow("Spells", esc(it.spells || "—")),
-    statRow("Spirits", esc(it.spirits || "—")), statRow("Penalty", it.penalty ? esc(it.penalty) : ""),
+  return [statRow("Environment", esc(it.env || "\u2014")), statRow("Spells", esc(it.spells || "\u2014")),
+    statRow("Spirits", esc(it.spirits || "\u2014")), statRow("Penalty", it.penalty ? esc(it.penalty) : ""),
     it.geas ? `<div class="gc-blk"><h5>Totem bonuses &amp; drawbacks</h5><div class="gc-desc">${esc(it.geas)}</div></div>` : ""].join("");
 }
 
 function metatypeBody(it) {
   const attrs = ["body", "quickness", "strength", "charisma", "intelligence", "willpower"];
-  const sign = v => v > 0 ? `+${v}` : v < 0 ? String(v) : "—";
+  const sign = v => v > 0 ? `+${v}` : v < 0 ? String(v) : "\u2014";
   return `<table class="rf-tbl"><tr><th>Attribute</th><th>Modifier</th><th>Racial max</th></tr>${attrs.map(a =>
-      `<tr><td>${titleCase(a)}</td><td>${sign((it.mods || {})[a] || 0)}</td><td>${esc(String((it.max || {})[a] ?? "—"))}</td></tr>`).join("")}</table>
+      `<tr><td>${titleCase(a)}</td><td>${sign((it.mods || {})[a] || 0)}</td><td>${esc(String((it.max || {})[a] ?? "\u2014"))}</td></tr>`).join("")}</table>
     <div class="gc-meta">${chip("Vision", it.vision)}</div>${blk("Notes", it.notes)}`;
 }
 
