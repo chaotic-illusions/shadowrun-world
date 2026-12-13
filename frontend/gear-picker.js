@@ -168,7 +168,60 @@ const initGearPicker = (function () {
   }
 
   /* ---------- inspector ---------- */
-  const HIDE_KEYS = new Set(["n", "cat", "sub", "desc", "notes", "effect", "stats", "options"]);
+  const HIDE_KEYS = new Set(["n", "cat", "sub", "desc", "notes", "effect", "stats", "options", "descR", "effectR", "notesR"]);
+
+  // Rated catalog items carry descR/effectR/notesR: their own wording with the rating left as a
+  // template, filled in for an owned item at the rating it has. {r} is the rating; {r*2}, {r+1},
+  // {floor(r/2)}, {ceil(r*r/10)} small arithmetic (+ - * / and floor/ceil, parsed here, never
+  // eval'd); {[a|b|c]} the a/b/c entry for rating 1/2/3.
+  function fillRated(text, r) {
+    return String(text).replace(/\{([^{}]+)\}/g, (whole, ex) => {
+      ex = ex.trim();
+      if (ex[0] === "[" && ex[ex.length - 1] === "]") {
+        const opts = ex.slice(1, -1).split("|");
+        return opts[Math.min(opts.length, Math.max(1, r)) - 1];
+      }
+      const v = evalRatingExpr(ex, r);
+      return v == null ? whole : v.toLocaleString("en-US");
+    });
+  }
+  function evalRatingExpr(src, r) {
+    const toks = src.match(/\d+|floor|ceil|r|[+\-*\/()]|\S/g) || [];
+    let i = 0;
+    const peek = () => toks[i];
+    function factor() {
+      const t = toks[i++];
+      if (t === "r") return r;
+      if (/^\d+$/.test(t)) return Number(t);
+      if (t === "floor" || t === "ceil") {
+        if (toks[i++] !== "(") throw 0;
+        const v = expr();
+        if (toks[i++] !== ")") throw 0;
+        return Math[t](v);
+      }
+      if (t === "(") { const v = expr(); if (toks[i++] !== ")") throw 0; return v; }
+      throw 0;
+    }
+    function term() {
+      let v = factor();
+      while (peek() === "*" || peek() === "/") v = toks[i++] === "*" ? v * factor() : v / factor();
+      return v;
+    }
+    function expr() {
+      let v = term();
+      while (peek() === "+" || peek() === "-") v = toks[i++] === "+" ? v + term() : v - term();
+      return v;
+    }
+    try { const v = expr(); return i === toks.length && Number.isFinite(v) ? v : null; } catch (e) { return null; }
+  }
+  // Owned items don't show prices: lines that ARE a price -- "Cost is 1,000 x Rating", "Base cost
+  // ...", "Materials cost Force x 500 nuyen", an option's "adds +200 nuyen", the weapon foci's
+  // "Reach 0 (Small): 100,000 + Rating x 90,000" table -- are left out of the owned view. A rule
+  // that only mentions a cost ("a tailored diet at triple normal food cost", "0.5 Essence Cost
+  // capacity", "new drugs cost 50") stays. Rated items drop other price lines in their own
+  // effectR/notesR (tools/build_rated_text.py).
+  const PRICE_LINE = /^(?:base |customization |materials )?costs?\b|^per-year cost$|\badds \+?[\d,]+\u00a5|Rating x [\d,]{4,}/i;
+  const OWNED_RAW_SKIP = new Set(["rated", "maxRating", "minRating", "costUnit", "rateLabels", "bio", "mods", "modsPer"]);
 
   function statLine(it) {
     if (Array.isArray(it.stats) && it.stats.length)
@@ -193,57 +246,104 @@ const initGearPicker = (function () {
     if (typeof v === "object") return esc(JSON.stringify(v));
     return esc(String(v));
   }
+  // The read-only half of an item's stat block -- stat line, Cost/Essence/Avail/Index/Source,
+  // description, requirements, effect, notes and the raw catalog fields -- at a given configuration
+  // (cfg: {rating, grade, opts, costFactor, gradeTable}). The inspector wraps it with its own option
+  // checkboxes and Grade/Rating/Qty/Buy row; itemSummaryHtml (below) shows it alone for an item a
+  // runner already owns.
+  function summaryParts(it, cat, cfg) {
+    const rating = cfg.rating || 1, opts = cfg.opts || [], costFactor = cfg.costFactor || 1;
+    const gt = cfg.gradeTable || null;
+    const meta = [];
+    const essLabel = cat === "bioware" ? "Body Index" : "Essence";
+    const gradeable = !!gt && cat === "cyberware" && it.cat !== "other";
+    const gMult = gradeable ? (gt[cfg.grade] || gt.Standard) : null;
+    const showCost = !cfg.owned;   // an owned item's popup is about what it does, not its price
+    if (it.rated) {
+      const baseCost = unitCost(it, rating);
+      if (showCost) meta.push(`<span><b>Cost</b> ${money((gradeable ? gradeNuyenCost(baseCost, gMult.nuyen) : baseCost) * costFactor)}</span>`);
+      if (Array.isArray(it.essTbl) && it.essTbl[rating - 1] != null) {
+        const baseEss = Number(it.essTbl[rating - 1]);
+        meta.push(`<span><b>${essLabel}</b> ${esc(String(gradeable ? gradeEssenceCost(baseEss, gMult.ess) : baseEss))}</span>`);
+      }
+    } else {
+      if (it.cost != null && showCost) {
+        const baseCost = unitCost(it, rating, opts);
+        meta.push(`<span><b>Cost</b> ${money((gradeable ? gradeNuyenCost(baseCost, gMult.nuyen) : baseCost) * costFactor)}</span>`);
+      }
+      if (it.ess != null) {
+        const optEss = Array.isArray(it.options) ? it.options.reduce((a, o) => a + (opts.includes(o.n) ? (Number(o.ess) || 0) : 0), 0) : 0;
+        const totEss = Math.round(((Number(it.ess) || 0) + optEss) * 100) / 100;
+        meta.push(`<span><b>${essLabel}</b> ${esc(String(gradeable ? gradeEssenceCost(totEss, gMult.ess) : totEss))}</span>`);
+      }
+    }
+    const kv = unitKarma(it, rating);
+    if (kv) meta.push(`<span><b>Bonding</b> <span class="text-amber">${kv} Karma</span></span>`);
+    // Some rated items are harder to find at higher levels (Wired Reflexes 3, Move-by-Wire): the
+    // catalog's availTbl / indexTbl hold the per-level values, falling back to the flat ones.
+    const perLevel = (tbl, flat) => (it.rated && Array.isArray(tbl) && tbl[rating - 1] != null) ? tbl[rating - 1] : flat;
+    const avail = perLevel(it.availTbl, it.avail), index = perLevel(it.indexTbl, it.index);
+    // Availability and Street Index are about buying one too, so an owned item leaves them out.
+    if (avail && showCost) meta.push(`<span><b>Avail</b> ${esc(String(avail))}</span>`);
+    if (index != null && showCost) meta.push(`<span><b>Index</b> ${esc(String(index))}</span>`);
+    if (it.legal) meta.push(`<span><b>Legal</b> ${esc(String(it.legal))}</span>`);
+    if (it.src) meta.push(`<span><b>Source</b> ${esc(String(it.src))}${it.pg ? " p." + esc(String(it.pg)) : ""}</span>`);
+
+    const list = (title, xs) => `<div class="gc-blk"><h5>${title}</h5><ul>${xs.map(x => `<li>${esc(String(x))}</li>`).join("")}</ul></div>`;
+    const reqNotes = gearRequirementNotes(it);
+    // Full data dump so nothing needed for the sheet is hidden. An owned item (cfg.owned) drops the
+    // per-rating tables and bonus encodings -- its rating is already chosen and Effect says what
+    // the bonus does.
+    const ownedNoise = k => cfg.owned && (/Tbl$/.test(k) || OWNED_RAW_SKIP.has(k));
+    const rawRows = Object.keys(it).filter(k => !HIDE_KEYS.has(k) && !ownedNoise(k) && !["cost", "ess", "avail", "index", "availTbl", "indexTbl", "legal", "src", "pg"].includes(k))
+      .map(k => `<tr><td>${esc(k)}</td><td>${fmtVal(it[k])}</td></tr>`).join("");
+    const sl = statLine(it);
+    // An owned rated item reads at its own rating (descR/effectR/notesR, fillRated) instead of the
+    // buy screen's "per level" wording, and without price lines. "+Rating dice" (the foci) needs no
+    // template of its own.
+    const ownedText = (base, rated) => {
+      if (!cfg.owned) return base;
+      const r = Number(rating) || 1;
+      const fill = s => fillRated(s, r).replace(/\+Rating dice/g, `+${r} dice`);
+      if (Array.isArray(base) || Array.isArray(rated))
+        return (it.rated && Array.isArray(rated) ? rated : base || []).map(it.rated ? fill : String).filter(x => !PRICE_LINE.test(x));
+      return base == null && rated == null ? base : (it.rated ? fill(rated != null ? rated : base) : base);
+    };
+    const desc = ownedText(it.desc, it.descR), effect = ownedText(it.effect, it.effectR), notes = ownedText(it.notes, it.notesR);
+    return {
+      sub: `<div class="gc-insp__sub">${esc(it.cat || "")}${it.sub ? " " + DOT + " " + esc(it.sub) : ""}</div>`,
+      stat: sl ? `<div class="gc-stat">${sl}</div>` : "",
+      meta: `<div class="gc-meta">${meta.join("")}</div>`,
+      desc: desc ? `<div class="gc-desc">${esc(desc)}</div>` : "",
+      requires: reqNotes.length ? list("Requirements", reqNotes) : "",
+      effect: Array.isArray(effect) && effect.length ? list("Effect", effect) : "",
+      notes: Array.isArray(notes) && notes.length ? list("Notes", notes) : "",
+      raw: rawRows ? `<div class="gc-raw"><table>${rawRows}</table></div>` : "",
+    };
+  }
+  // An owned item's stat block for an info popup (play-sheet.html): the catalog entry at the
+  // rating/grade/options the runner bought it with, plus any lines the host adds (cfg.extra, plain
+  // text -- e.g. "Equipped", "Mounted on Ares Predator").
+  function itemSummaryHtml(it, cat, cfg) {
+    cfg = Object.assign({}, cfg, { owned: true });
+    const p = summaryParts(it, cat, cfg);
+    const owned = (cfg.opts || []).length ? `<div class="gc-blk"><h5>Options</h5><ul>${cfg.opts.map(o => `<li>${esc(String(o))}</li>`).join("")}</ul></div>` : "";
+    const extra = (cfg.extra || []).length ? `<div class="gc-blk"><h5>This one</h5><ul>${cfg.extra.map(x => `<li>${esc(String(x))}</li>`).join("")}</ul></div>` : "";
+    return p.sub + p.stat + p.meta + p.desc + extra + p.requires + p.effect + owned + p.notes + p.raw;
+  }
+
   function renderInspector() {
     qs("#gcGrid").classList.toggle("is-inspecting", !!selected);
     const box = qs("#gcInsp");
     if (!selected) { box.innerHTML = `<p class="empty-state">Select an item to see its full stat block.</p>`; return; }
-    const it = selected.item;
-    const sl = statLine(it);
-    const meta = [];
-    const essLabel = selected.cat === "bioware" ? "Body Index" : "Essence";
-    const gradeable = isGradeable(it, selected.cat);
-    const gMult = gradeable ? (gradeTable[selGrade] || gradeTable.Standard) : null;
+    const it = selected.item, itCat = selected.cat;
+    const gradeable = isGradeable(it, itCat);
     // Optional host-offered purchase-time modification (e.g. armor gel-packs): a single toggle that
     // scales the price by addon.costMult and is folded into the bought line by the host's onPurchase.
     const addon = itemAddon ? itemAddon(it, selected.cat) : null;
     if (!addon) selAddon = false;
     const costFactor = (addon && selAddon && addon.costMult) ? addon.costMult : 1;
-    if (it.rated) {
-      const baseCost = unitCost(it, selRating);
-      meta.push(`<span><b>Cost</b> ${money((gradeable ? gradeNuyenCost(baseCost, gMult.nuyen) : baseCost) * costFactor)}</span>`);
-      if (Array.isArray(it.essTbl) && it.essTbl[selRating - 1] != null) {
-        const baseEss = Number(it.essTbl[selRating - 1]);
-        meta.push(`<span><b>${essLabel}</b> ${esc(String(gradeable ? gradeEssenceCost(baseEss, gMult.ess) : baseEss))}</span>`);
-      }
-    } else {
-      if (it.cost != null) {
-        const baseCost = unitCost(it, selRating, selOpts);
-        meta.push(`<span><b>Cost</b> ${money((gradeable ? gradeNuyenCost(baseCost, gMult.nuyen) : baseCost) * costFactor)}</span>`);
-      }
-      if (it.ess != null) {
-        const optEss = Array.isArray(it.options) ? it.options.reduce((a, o) => a + (selOpts.includes(o.n) ? (Number(o.ess) || 0) : 0), 0) : 0;
-        const totEss = Math.round(((Number(it.ess) || 0) + optEss) * 100) / 100;
-        meta.push(`<span><b>${essLabel}</b> ${esc(String(gradeable ? gradeEssenceCost(totEss, gMult.ess) : totEss))}</span>`);
-      }
-    }
-    const kv = unitKarma(it, selRating);
-    if (kv) meta.push(`<span><b>Bonding</b> <span class="text-amber">${kv} Karma</span></span>`);
-    // Some rated items are harder to find at higher levels (Wired Reflexes 3, Move-by-Wire): the
-    // catalog's availTbl / indexTbl hold the per-level values, falling back to the flat ones.
-    const perLevel = (tbl, flat) => (it.rated && Array.isArray(tbl) && tbl[selRating - 1] != null) ? tbl[selRating - 1] : flat;
-    const avail = perLevel(it.availTbl, it.avail), index = perLevel(it.indexTbl, it.index);
-    if (avail) meta.push(`<span><b>Avail</b> ${esc(String(avail))}</span>`);
-    if (index != null) meta.push(`<span><b>Index</b> ${esc(String(index))}</span>`);
-    if (it.legal) meta.push(`<span><b>Legal</b> ${esc(String(it.legal))}</span>`);
-    if (it.src) meta.push(`<span><b>Source</b> ${esc(String(it.src))}${it.pg ? " p." + esc(String(it.pg)) : ""}</span>`);
-
-    const notes = Array.isArray(it.notes) && it.notes.length
-      ? `<div class="gc-blk"><h5>Notes</h5><ul>${it.notes.map(x => `<li>${esc(String(x))}</li>`).join("")}</ul></div>` : "";
-    const effect = Array.isArray(it.effect) && it.effect.length
-      ? `<div class="gc-blk"><h5>Effect</h5><ul>${it.effect.map(x => `<li>${esc(String(x))}</li>`).join("")}</ul></div>` : "";
-    const reqNotes = gearRequirementNotes(it);
-    const requires = reqNotes.length
-      ? `<div class="gc-blk"><h5>Requirements</h5><ul>${reqNotes.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : "";
+    const p = summaryParts(it, selected.cat, { rating: selRating, grade: selGrade, opts: selOpts, costFactor, gradeTable });
     const optionsBlk = Array.isArray(it.options) && it.options.length
       ? `<div class="gc-blk"><h5>Options</h5><div class="gc-opts">${it.options.map(o => {
           const on = selOpts.includes(o.n);
@@ -261,10 +361,6 @@ const initGearPicker = (function () {
             <span class="gc-opt__b"><span class="gc-opt__n">${esc(addon.label)}${addon.note ? ` <span class="gc-opt__c">${esc(addon.note)}</span>` : ""}</span>
             ${addon.desc ? `<span class="gc-opt__d">${esc(addon.desc)}</span>` : ""}</span></label>
         </div></div>` : "";
-    // Full data dump so nothing needed for the sheet is hidden.
-    const rawRows = Object.keys(it).filter(k => !HIDE_KEYS.has(k) && !["cost", "ess", "avail", "index", "availTbl", "indexTbl", "legal", "src", "pg"].includes(k))
-      .map(k => `<tr><td>${esc(k)}</td><td>${fmtVal(it[k])}</td></tr>`).join("");
-    const raw = rawRows ? `<div class="gc-raw"><table>${rawRows}</table></div>` : "";
 
     // Grade / Rating / Qty / Buy sit together as one action row -- whichever of the first three
     // doesn't apply to this item shows a greyed "-" instead of a live control.
@@ -280,7 +376,8 @@ const initGearPicker = (function () {
       : `<span class="gc-dash">&mdash;</span>`;
     const ratingCtrl = it.rated
       ? `<select id="gcRating" class="gc-rsel">${Array.from({ length: Math.max(1, Number(it.maxRating) || 1) }, (_, i) => i + 1)
-          .map(r => `<option value="${r}" ${r === selRating ? "selected" : ""}>${r}</option>`).join("")}</select>`
+          // rateLabels name what a rating step means (Optical Memory Chip "R3 (300 Mp)", a focus "Force 3").
+          .map(r => `<option value="${r}" ${r === selRating ? "selected" : ""}>${Array.isArray(it.rateLabels) && it.rateLabels[r - 1] ? esc(String(it.rateLabels[r - 1])) : r}</option>`).join("")}</select>`
       : `<span class="gc-dash">&mdash;</span>`;
     const qtyCap = maxQtyFor(it, selected.cat);
     const qtyCtrl = qtyCap > 1
@@ -289,19 +386,18 @@ const initGearPicker = (function () {
 
     box.innerHTML = `
       <div class="gc-insp__n">${esc(it.n)}</div>
-      <div class="gc-insp__sub">${esc(it.cat || "")}${it.sub ? " " + DOT + " " + esc(it.sub) : ""}</div>
-      ${sl ? `<div class="gc-stat">${sl}</div>` : ""}
-      <div class="gc-meta">${meta.join("")}</div>
-      ${it.desc ? `<div class="gc-desc">${esc(it.desc)}</div>` : ""}
-      ${requires}${effect}${optionsBlk}${addonBlk}${notes}
+      ${p.sub}${p.stat}${p.meta}${p.desc}
+      ${p.requires}${p.effect}${optionsBlk}${addonBlk}${p.notes}
       <div class="gc-add">
         <span class="gc-add__f"><b>Grade</b> ${gradeCtrl}</span>
         <span class="gc-add__f"><b>Rating</b> ${ratingCtrl}</span>
         <span class="gc-add__f"><b>Qty</b> ${qtyCtrl}</span>
-        <button type="button" class="btn btn-green btn-sm" id="gcBuy" ${onPurchase && qtyCap >= 1 ? "" : "disabled"}>Buy</button>
+        ${onPurchase && qtyCap < 1
+          ? `<button type="button" class="btn btn-cyan btn-sm gc-owned" id="gcBuy" disabled>Owned</button>`
+          : `<button type="button" class="btn btn-green btn-sm" id="gcBuy" ${onPurchase ? "" : "disabled"}>Buy</button>`}
         <span class="gc-buy-msg" id="gcBuyMsg"></span>
       </div>
-      ${raw}`;
+      ${p.raw}`;
     const rsel = qs("#gcRating");
     if (rsel) rsel.onchange = () => { selRating = Number(rsel.value) || 1; renderInspector(); };
     const gsel = qs("#gcGrade");
@@ -348,7 +444,13 @@ const initGearPicker = (function () {
           msg.classList.add("is-show", "is-err");
         }
       } finally {
-        buyBtn.disabled = false; buyBtn.textContent = "Buy";
+        // The host has updated its owned lines by now: buying the last allowed copy turns the
+        // button into "Owned" (as renderInspector would), keeping the message above on screen.
+        if (maxQtyFor(it, itCat) < 1) {
+          buyBtn.className = "btn btn-cyan btn-sm gc-owned"; buyBtn.textContent = "Owned";
+        } else {
+          buyBtn.disabled = false; buyBtn.textContent = "Buy";
+        }
       }
     };
   }
@@ -394,7 +496,7 @@ const initGearPicker = (function () {
   // hosts, or a host that doesn't want grade selection). opts.enabledBooks: Set of sourcebook keys,
   // used only to grey out a book-gated grade (e.g. Alpha needs SSC), same as every other catalog item.
   // opts.maxQty(item, cat): returns how many more of this item can actually be bought right now: 0
-  // hides the Buy button (already owned, or an incompatible qty), 1 collapses the Qty control to a
+  // turns the Buy button into a disabled "Owned" (bought up to its cap), 1 collapses the Qty control to a
   // dash (nothing to choose), >1 makes it an editable number capped at that value. Omit for unlimited.
   // Purchase-result messages (blocked, failed, "Purchased!") render inline in the modal itself
   // (#gcBuyMsg) rather than through any page-level alert element, which can sit behind the modal.
@@ -403,7 +505,11 @@ const initGearPicker = (function () {
   // bonding karma) that a bare picker purchase would silently bypass and then lose at commit time.
   // opts.data: {src: [items]} of catalogs the host already fetched for its own page -- skips this
   // module's own fetch for any src present. opts.vehicleClasses: same idea for /catalog/vehicle-classes.
-  return function initGearPicker(rootEl, opts) {
+  // initGearPicker.itemSummaryHtml(item, cat, cfg) -- an owned item's read-only stat block (above),
+  // usable without ever opening the picker; cfg.gradeTable is passed in for the same reason.
+  initGearPicker.itemSummaryHtml = itemSummaryHtml;
+  return initGearPicker;
+  function initGearPicker(rootEl, opts) {
     root = rootEl;
     onPurchase = (opts && opts.onPurchase) || null;
     gradeTable = (opts && opts.gradeTable) || null;
@@ -455,5 +561,5 @@ const initGearPicker = (function () {
     });
     if (dataLoaded) { renderTabs(); renderList(); renderInspector(); }
     else { loadAll(); }
-  };
+  }
 })();

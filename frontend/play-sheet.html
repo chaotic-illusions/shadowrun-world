@@ -1513,6 +1513,90 @@ function armorTotals(){
   const mystic = powerLevel('Mystic Armor');
   return { ballistic: bestB + addB + bio.ballistic, impact: bestI + addI + bio.impact + mystic, cpPenalty };
 }
+// ---------------------------------------------------------------- owned-item info
+// Every owned item's name on the sheet opens what it is: the same stat block the Buy Gear picker
+// shows (gear-picker.js itemSummaryHtml), at the rating/grade/options it was bought with. Callers
+// pass the line's index into CHAR.gear[bucket]; the link records the line's name and which copy of
+// that name it is (data-own-n / data-own-k), not the index, because changing an ammo count merges
+// that ammo's lines without re-rendering and would shift every index after them. One delegated
+// handler opens it.
+let FOCI_CAT = null;   // Promise of /catalog/foci by name, fetched the first time a focus is opened (the page doesn't preload it)
+const ownedLineName = l => l.n || l.type || '';
+function ownedInfoLink(bucket, idx, label){
+  const lines = (CHAR.gear || {})[bucket] || [];
+  const line = lines[Number(idx)];
+  if (!line) return esc(label);
+  const n = ownedLineName(line);
+  const k = lines.slice(0, Number(idx)).filter(l => ownedLineName(l) === n).length;
+  return `<a href="#" class="info-link" data-owninfo="${esc(bucket)}" data-own-n="${esc(n)}" data-own-k="${k}">${esc(label)}</a>`;
+}
+async function ownedCatalogEntry(bucket, line){
+  const n = ownedLineName(line);
+  if (bucket === 'foci') {
+    // Later clicks share the one request; a failed load is forgotten so the next click retries.
+    if (!FOCI_CAT) FOCI_CAT = apiFetch('/catalog/foci').then(async res => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return new Map((await res.json()).items.map(it => [it.n, it]));
+    });
+    try { return { item: (await FOCI_CAT).get(n), cat: 'foci' }; }
+    catch (e) { FOCI_CAT = null; return { item: null, cat: 'foci', error: e.message }; }
+  }
+  const src = { weapons: [WEAPON_CAT, 'weapons'], armor: [ARMOR_CAT, 'armor'], cyber: [CYBER_CAT, 'cyberware'],
+    bio: [BIO_CAT, 'bioware'], gear: [GEAR_CAT, 'gear'], matrix: [GEAR_CAT, 'matrix'], vehicles: [VEHICLE_CAT, 'vehicles'] }[bucket];
+  if (!src) return { item: null, cat: bucket };
+  return { item: src[0].get(bucket === 'armor' ? (line.baseName || n) : n), cat: src[1] };
+}
+// Plain-text facts about this particular owned line, shown under the catalog description.
+function ownedInfoExtra(bucket, line){
+  const out = [];
+  const gear = CHAR.gear || {};
+  if (bucket === 'armor' || (bucket === 'weapons' && !line.hostId)) out.push(line.equipped !== false ? 'Equipped' : 'Carried, not equipped');
+  if (bucket === 'armor' && line.mod) out.push('Gel Packs added');
+  if (bucket === 'weapons' && line.hostId) {
+    const host = (gear.weapons || []).find(h => h.id === line.hostId);
+    if (host) out.push(`Mounted on ${host.n}`);
+  }
+  if (bucket === 'cyber') out.push(`${line.noGrade ? 'No grade' : (line.grade || 'Standard') + ' grade'} \u00b7 ${ownedCyberEss(line).toFixed(2)} Essence`);
+  if (bucket === 'bio') out.push(`${ownedBioIndex(line).toFixed(2)} Body Index`);
+  if (bucket === 'gear' && line.kind) out.push(`Type: ${line.kind}`);
+  if (bucket === 'foci') {
+    if (line.rating) out.push(`Rating ${line.rating}`);
+    if (line.target || line.applies) out.push(`Bonded to: ${line.target || line.applies}`);
+  }
+  if (bucket === 'vehicles' && line === primaryVehicle(gear.vehicles || [])) out.push('Primary vehicle');
+  return out;
+}
+async function openOwnedInfo(bucket, n, k){
+  const line = ((CHAR.gear || {})[bucket] || []).filter(l => ownedLineName(l) === n)[Number(k) || 0];
+  if (!line) return;
+  const name = n || 'Item';
+  const title = `// ${line.rated && line.rating ? `${name} ${line.rating}` : name}`;
+  const extra = ownedInfoExtra(bucket, line);
+  const { item, cat, error } = await ownedCatalogEntry(bucket, line);
+  if (error) {
+    showInfoModal(title, `<p class="empty-state">Couldn't load the catalog (${esc(error)}). Try again.</p>`);
+    return;
+  }
+  if (!item) {
+    // Hand-entered or renamed lines have no catalog entry: show what the line itself records.
+    const facts = [line.sub, line.desc, ...(Array.isArray(line.notes) ? line.notes : [line.notes])].filter(Boolean).map(String);
+    showInfoModal(title, `<p class="empty-state">No catalog entry for this item.</p>`
+      + ([...extra, ...facts].length ? `<ul>${[...extra, ...facts].map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''));
+    return;
+  }
+  showInfoModal(title, initGearPicker.itemSummaryHtml(item, cat, {
+    rating: Number(line.rating) || 1,   // foci carry a rating without the rated flag
+    grade: line.grade,
+    opts: (line.options || []).map(o => o.n),
+    gradeTable: ESS_GRADE_MULT,
+    extra,
+  }));
+}
+document.addEventListener('click', (e) => {
+  const link = e.target.closest('[data-owninfo]');
+  if (link) { e.preventDefault(); openOwnedInfo(link.dataset.owninfo, link.dataset.ownN, link.dataset.ownK); }
+});
+
 function renderArmor(){
   const armor = (CHAR.gear && CHAR.gear.armor) || [];
   const mystic = powerLevel('Mystic Armor');
@@ -1520,13 +1604,13 @@ function renderArmor(){
   else {
     // Flat list on the main sheet -- no slot sub-headings/dividers, that grouping only lives in
     // Manage Armor where equip-slot exclusivity actually needs explaining.
-    $('#armorList').innerHTML = armor.map(a => {
+    $('#armorList').innerHTML = armor.map((a, i) => {
       const cat = armorCat(a);
       const equipped = a.equipped !== false; // default true for legacy rows with no flag
       const gel = !!a.mod;
       const name = (a.baseName || a.n) + (gel ? ' (Gel Packs)' : '');
       const conceal = cat.conceal == null ? '-' : (gel ? Math.floor(cat.conceal / 2) : cat.conceal);
-      return `<div class="ps-stat-row"><span class="k">${esc(name)}${equipped ? '<span class="equip-badge">(E)</span>' : ''}</span>
+      return `<div class="ps-stat-row"><span class="k">${ownedInfoLink('armor', i, name)}${equipped ? '<span class="equip-badge">(E)</span>' : ''}</span>
         <span class="v">${cat.ballistic ?? '-'}/${cat.impact ?? '-'} &middot; Conceal ${conceal}</span></div>`;
     }).join('');
   }
@@ -1559,7 +1643,7 @@ function cyberTableRows(items, bucket, forModal){
     if (!forModal) {
       const ess = bucket === 'cyber' ? ownedCyberEss(g) : ownedBioIndex(g);
       const val = ess ? ess.toFixed(2) + (bucket === 'cyber' ? ' Ess' : ' BI') : '';
-      return `<tr><td>${esc(type)}${bioTag}</td><td>${g.grade ? esc(g.grade) : '&mdash;'}</td><td>${ratingCell}</td><td>${val}</td></tr>`;
+      return `<tr><td>${ownedInfoLink(bucket, i, type)}${bioTag}</td><td>${g.grade ? esc(g.grade) : '&mdash;'}</td><td>${ratingCell}</td><td>${val}</td></tr>`;
     }
     // Rating/grade changes happen by re-buying the item from the picker (see upgradeExistingSingular
     // in purchaseGear) -- Manage Cyberware only removes a line now, it doesn't offer in-place controls.
@@ -1641,11 +1725,11 @@ function renderMatrix(){
     tag: d.status ? `<span class="contact-tag" style="margin-left:6px;">${esc(d.status)}</span>` : '',
     persona: (d.pBod != null) ? [d.pBod, d.pEvasion, d.pMasking, d.pSensor] : null,
   }));
-  gearDecks.forEach(g => {
+  gearDecks.forEach((g, i) => {
     if (workshopNames.has(g.n)) return;   // already represented via the workshop store
     const cat = GEAR_CAT.get(g.n) || {};
     const mpcpRow = (cat.stats || []).find(s => Array.isArray(s) && String(s[0]).toLowerCase() === 'mpcp');
-    rows.push({ n: g.n, mpcp: g.mpcp ?? (mpcpRow ? mpcpRow[1] : null), tag: '', persona: null });
+    rows.push({ n: g.n, mpcp: g.mpcp ?? (mpcpRow ? mpcpRow[1] : null), tag: '', persona: null, idx: i });
   });
 
   // MPCP/persona only -- Matrix Reaction/Initiative moved to the Attributes panel (dvReaction/
@@ -1657,7 +1741,9 @@ function renderMatrix(){
     // table (deckBems) for a bare gear.matrix line that never got a full spec in Deck Workshop.
     const bems = r.persona || (mpcp ? deckBems(mpcp) : null);
     const bemsStr = bems ? ` &middot; Bod ${bems[0]}/Eva ${bems[1]}/Mask ${bems[2]}/Sen ${bems[3]}` : '';
-    return `<div class="armor-slot-group"><div class="armor-slot-head">${esc(r.n)}${r.tag}</div><div class="ps-stat-row"><span class="k">MPCP</span><span class="v">${r.mpcp ?? '\u2014'}${bemsStr}</span></div></div>`;
+    // A catalog deck (gear.matrix) opens its stat block; a Deck Workshop build has no catalog entry.
+    const name = r.idx != null ? ownedInfoLink('matrix', r.idx, r.n) : esc(r.n);
+    return `<div class="armor-slot-group"><div class="armor-slot-head">${name}${r.tag}</div><div class="ps-stat-row"><span class="k">MPCP</span><span class="v">${r.mpcp ?? '\u2014'}${bemsStr}</span></div></div>`;
   }).join('');
 
   $('#matrixPanel').style.display = (rows.length || (DECK_WORKSHOP_PROGRAMS||[]).length) ? '' : 'none';
@@ -1748,7 +1834,7 @@ function weaponModEntries(w, cat, weapons){
   const builtIns = (Array.isArray(cat.notes) ? cat.notes : []).filter(isBuiltInAccessory)
     .map(note => ({ n: note, benefit: decodeBuiltInBenefit(note) }));
   const attached = weapons.filter(g => WEAPON_MOD_NAMES.has(g.n) && g.hostId === w.id)
-    .map(g => ({ n: g.n, benefit: WEAPON_MOD_NOTES[g.n] }));
+    .map(g => ({ n: g.n, benefit: WEAPON_MOD_NOTES[g.n], idx: weapons.indexOf(g) }));
   return [...builtIns, ...attached];
 }
 // ---- damage codes
@@ -1892,7 +1978,7 @@ function renderAmmo(weapons){
   // visible column, the extras hidden by the same breakpoints.
   const header = '<div class="ammo-hdr"><span>Name</span><span>Qty</span><span>Dmg</span><span></span></div>';
   $('#ammoGrid').innerHTML = header.repeat(3) + grouped.map(g =>
-    `<div class="ammo-item" data-ammo-item="${esc(g.n)}"><span class="ammo-name">${esc(g.n)}</span>
+    `<div class="ammo-item" data-ammo-item="${esc(g.n)}"><span class="ammo-name">${ownedInfoLink('weapons', weapons.findIndex(w => w.n === g.n), g.n)}</span>
       <span>${countCell(g)}</span><span class="ammo-dmg">${ammoDmgCell(g, weapons)}</span><span class="ammo-gap"></span></div>`).join('');
   // Saves in the background without re-rendering -- nothing else on the sheet depends on the count,
   // and rebuilding the row mid-hold would cut off the stepper's auto-repeat.
@@ -1954,11 +2040,12 @@ function renderWeapons(){
       if (parts.length > 1) concealTitle = ` title="${esc(parts.join(' \u00b7 '))}"`;
     }
     const modEntries = weaponModEntries(w, cat, weapons);
-    const modsList = modEntries.map(m => m.n).join(', ');
+    // An attached mod is its own owned line (clickable); a built-in one is only a catalog note.
+    const modsList = modEntries.map(m => m.idx != null ? ownedInfoLink('weapons', m.idx, m.n) : esc(m.n)).join(', ');
     const modsTitle = modEntries.map(m => m.benefit ? `${m.n} \u2014 ${m.benefit}` : m.n).join('\n');
-    return `<tr><td>${esc(w.n)}${equipped ? '<span class="equip-badge">(E)</span>' : ''}</td><td>${esc(cat.sub||'')}</td><td>${esc(cat.mode||'')}</td><td>${esc(weaponDamage(w, cat))}</td>
+    return `<tr><td>${ownedInfoLink('weapons', weapons.indexOf(w), w.n)}${equipped ? '<span class="equip-badge">(E)</span>' : ''}</td><td>${esc(cat.sub||'')}</td><td>${esc(cat.mode||'')}</td><td>${esc(weaponDamage(w, cat))}</td>
       <td>${esc(cat.ammo||'')}</td><td${concealTitle}>${concealCell}</td><td>${esc(short)}</td><td>${esc(med)}</td><td>${esc(long)}</td><td>${esc(extreme)}</td>
-      <td><span class="dim-meta" style="font-size:.72rem;white-space:normal;"${modsTitle ? ` title="${esc(modsTitle)}"` : ''}>${modsList ? esc(modsList) : '\u2014'}</span></td>
+      <td><span class="dim-meta" style="font-size:.72rem;white-space:normal;"${modsTitle ? ` title="${esc(modsTitle)}"` : ''}>${modsList || '\u2014'}</span></td>
       <td style="white-space:nowrap;">${CAN_EDIT && weaponModdable(cat) ? `<button type="button" class="btn btn-amber btn-sm" data-mod-weapon="${esc(w.id)}">MOD</button>` : ''}</td></tr>`;
   }).join('');
   $$('[data-mod-weapon]').forEach(b => b.onclick = () => openManageWeaponMods(b.dataset.modWeapon));
@@ -1976,13 +2063,14 @@ function renderGear(){
   const foci = (CHAR.gear && CHAR.gear.foci) || [];
   const all = [
     // A rated item shows its rating (Hermetic Library 6, Medicine Lodge 3).
-    ...gear.map(g => ({ n:gearItemName(g), kind:g.kind||'', tag:g.kind ? g.kind : 'Gear', mount:null })),
+    // ref: the first matching owned line, opened by clicking the row's name (openOwnedInfo).
+    ...gear.map((g, i) => ({ n:gearItemName(g), kind:g.kind||'', tag:g.kind ? g.kind : 'Gear', mount:null, ref:`gear:${i}` })),
     // A weapon-mod accessory (WEAPON_MOD_NAMES) attached via the Weapons table's MOD button carries
     // hostId -- resolve it to the host's name so it groups (and displays) separately from an
     // identical unattached copy still sitting loose in inventory.
-    ...accessories.map(w => ({ n:w.n, kind:'', tag:'Accessory',
+    ...accessories.map(w => ({ n:w.n, kind:'', tag:'Accessory', ref:`weapons:${weapons.indexOf(w)}`,
       mount: (WEAPON_MOD_NAMES.has(w.n) && w.hostId) ? (weapons.find(h => h.id === w.hostId)||{}).n || null : null })),
-    ...foci.map(f => ({ n:f.n || f.type, kind:'', tag:'Focus', mount:null })),
+    ...foci.map((f, i) => ({ n:f.n || f.type, kind:'', tag:'Focus', mount:null, ref:`foci:${i}` })),
   ];
   // group identical rows (same name/tag/mount) into qty
   const grouped = [];
@@ -1992,11 +2080,13 @@ function renderGear(){
   });
   if (!grouped.length) { $('#gearList').innerHTML = '<p class="empty-state">No gear owned.</p>'; return; }
   $('#gearList').innerHTML = grouped.map(g => {
-    const label = (g.kind ? `${g.n} - ${g.kind}` : g.n) + (g.qty > 1 ? ` \u00d7${g.qty}` : '') + (g.mount ? ` \u2014 mounted on ${g.mount}` : '');
+    const [bucket, idx] = g.ref.split(':');
+    const label = ownedInfoLink(bucket, idx, g.kind ? `${g.n} - ${g.kind}` : g.n)
+      + esc((g.qty > 1 ? ` \u00d7${g.qty}` : '') + (g.mount ? ` \u2014 mounted on ${g.mount}` : ''));
     // Weapon accessories (Laser Sight, Gas-Vent, Smartgun System, ...) show what they grant right
     // here -- looked up live by name, so it shows for anything already owned, not just new buys.
     const note = WEAPON_MOD_NOTES[g.n];
-    return `<div class="gear-item">${esc(label)}${note ? `<div class="dim-meta" style="font-size:.66rem;">${esc(note)}</div>` : ''}</div>`;
+    return `<div class="gear-item">${label}${note ? `<div class="dim-meta" style="font-size:.66rem;">${esc(note)}</div>` : ''}</div>`;
   }).join('');
 }
 
@@ -2057,7 +2147,7 @@ function renderVehicle(){
   if (!v) { $('#noVehicle').style.display = ''; $('#vehicleFields').style.display = 'none'; return; }
   $('#noVehicle').style.display = 'none'; $('#vehicleFields').style.display = '';
   const cat = vehicleStatMap(VEHICLE_CAT.get(v.n) || {});
-  $('#vehName').textContent = v.n; $('#vehType').textContent = v.sub || '\u2014';
+  $('#vehName').innerHTML = ownedInfoLink('vehicles', vehicles.indexOf(v), v.n); $('#vehType').textContent = v.sub || '\u2014';
   $('#vehHandling').value = v.handling ?? cat.handling ?? '';
   $('#vehSpeed').value = v.speed ?? cat.speed ?? '';
   $('#vehAccel').value = v.accel ?? cat.accel ?? '';
@@ -2086,7 +2176,7 @@ function renderVehicleList(vehicles){
     const isPrimary = v === primary;
     return `<div class="veh-card ${isPrimary?'is-primary':''}">
       <button class="veh-card__x" data-remove-vehicle="${i}" title="Remove" ${CAN_EDIT?'':'disabled'}>&times;</button>
-      <div class="veh-card__n">${esc(v.n)}</div>
+      <div class="veh-card__n">${ownedInfoLink('vehicles', i, v.n)}</div>
       <div class="veh-card__t">${esc(v.sub||'')}</div>
       <label class="veh-card__primary"><input type="radio" class="opt-radio" name="vehPrimary" data-primary-vehicle="${i}" ${isPrimary?'checked':''} ${CAN_EDIT?'':'disabled'}> Primary</label>
     </div>`;

@@ -14,7 +14,7 @@ EXPECTED_COUNTS = {
     "weapons": 183,
     "armor": 34,
     "bioware": 25,
-    "gear": 115,
+    "gear": 116,
     "spells": 223,
     "adept_powers": 37,
     "vehicles": 169,
