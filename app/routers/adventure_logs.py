@@ -44,6 +44,9 @@ class ChangeItem(BaseModel):
     org_id: Optional[int] = None
     org_name: Optional[str] = None
     reason: Optional[str] = None
+    # org_standing only. True: the standing is hidden from the runner after this change; False:
+    # revealed. None leaves an existing standing as it is (a new one starts known).
+    hidden: Optional[bool] = None
 
 
 class ApplyChangesRequest(BaseModel):
@@ -134,7 +137,7 @@ async def party_stats(
 ):
     """Return party-wide heat and team reputation (active PCs only).
 
-    Players don't get standings toward inactive (GM-concealed) orgs.
+    Players don't get standings toward inactive (GM-concealed) orgs, or hidden standings.
     """
     privileged = bool(auth.get("is_admin")) and not auth.get("view_as_player")
     tick = await current_tick(db)
@@ -190,6 +193,8 @@ async def party_stats(
         select(OrgStanding).where(OrgStanding.character_id.in_(pc_ids))
     ) if pc_ids else None
     all_standings = standings_result.scalars().all() if standings_result else []
+    if not privileged:
+        all_standings = [s for s in all_standings if s.known]
 
     org_ids_needed = {s.organization_id for s in all_standings}
     org_name_map: dict[int, str] = {}
@@ -210,6 +215,7 @@ async def party_stats(
             "org_name": org_name_map.get(s.organization_id, f"Org #{s.organization_id}"),
             "standing": eff,
             "label": standing_label(eff),
+            "known": s.known,
         })
 
     for pc_id in char_rep_map:
@@ -539,7 +545,11 @@ async def apply_world_changes(
                     )
                     db.add(standing)
                 standing.standings_updated_at = date.today()
+                if ch.hidden is not None:
+                    standing.known = not ch.hidden
                 suffix = " (x2 affiliated)" if affiliated else ""
+                if standing.known is False:
+                    suffix += " (hidden)"
                 applied.append({"desc": f"{ch.character_name or ch.character_id} <-> {ch.org_name or ch.org_id}: standing {delta:+}{suffix}", "reason": ch.reason})
 
             else:

@@ -61,6 +61,8 @@ def build_changes(cfg: dict, pcs: dict[str, dict], orgs: dict[str, dict]) -> lis
                     "reason": entry.get("reason", "")}
             if org:
                 item["org_name"] = org["name"]
+                if entry.get("hidden"):
+                    item["hidden"] = True
             out.append(item)
     return out
 
@@ -94,6 +96,11 @@ def build_gm_notes(cfg: dict, karma: dict[str, int]) -> str:
     if karma:
         parts.append("KARMA -- " + ", ".join(f"{n} {k}" for n, k in karma.items())
                      + ". Applied to each Dossier through the run.")
+    hidden = [c for c in cfg.get("change", []) if c.get("type") == "org_standing" and c.get("hidden")]
+    if hidden:
+        parts.append("HIDDEN STANDINGS -- " + "; ".join(
+            f"{c['org']} {int(c['delta']):+} for {', '.join(c['runners'])}" for c in hidden)
+            + ". The runners don't know yet; tick 'known' in World State > Edit when they find out.")
     if any(c.get("type") == "org_standing" for c in cfg.get("change", [])) and \
             not cfg.get("options", {}).get("record_rejected_knock_ons", False):
         parts.append("KNOCK-ONS -- The automatic ally/rival standing changes were not applied.")

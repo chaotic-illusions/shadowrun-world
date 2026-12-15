@@ -948,13 +948,16 @@ function buildFactionRepSection(activePcs, repStore, myCharIds) {
 
     if (admin) {
       // Admin: all PCs, all non-zero standings, with +/- controls + edit button
-      const nonZero = standings.filter(s => s.standing !== 0);
+      // Known standings first, hidden ones below (each group keeps the server's alphabetical order).
+      const nonZero = standings.filter(s => s.standing !== 0)
+        .sort((a, b) => (a.known === false) - (b.known === false));
       _standingsStore[pc.id] = standings;  // store for editor lookup
       const rows = nonZero.map(s => `
         <div class="faction-row">
           <span class="faction-org" title="${esc(s.org_name)}">${esc(s.org_name)}</span>
           <span class="${standingClass(s.label)}">${esc(s.label)}</span>
           <span class="faction-val">(${s.standing > 0 ? '+' : ''}${s.standing})</span>
+          ${standingEye(s.known !== false)}
         </div>`).join('');
       cards.push(`
         <div class="faction-pc-card">
@@ -1017,12 +1020,43 @@ function openStandingEditor(charId) {
       standing_id: standingByOrg[o.id]?.id ?? null,
       standing:   standingByOrg[o.id]?.standing ?? 0,
       saved:      standingByOrg[o.id]?.standing ?? 0,   // value on the server (auto-save diff)
-    }));
+      known:      standingByOrg[o.id]?.known ?? true,   // false: hidden from the runner
+      savedKnown: standingByOrg[o.id]?.known ?? true,
+    }))
+    // Known first, hidden at the bottom; alphabetical within each. Set when the editor opens, so a
+    // row toggled now doesn't jump away from the pointer.
+    .sort((a, b) => (!a.known) - (!b.known));
   document.getElementById('seTitle').textContent = `Faction Standings // ${seName}`;
   document.getElementById('sePcBadge').innerHTML = '';
   renderStandingEditor();
   document.getElementById('standingEditorOverlay').classList.add('open');
   standingSaver.open();
+}
+
+// Whether the runner knows a standing: a bright eye if they do, a grey one if it's hidden (GM-only).
+// With an editor row index it's a toggle button; without one it's a plain marker.
+const EYE_SVG = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" '
+  + 'stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/>'
+  + '<circle cx="12" cy="12" r="3"/></svg>';
+function standingEye(known, idx) {
+  const cls = `ws-eye ${known ? 'is-known' : 'is-hidden'}`;
+  const tip = known ? 'The runner knows this standing' : 'Hidden: the runner does not know this yet';
+  if (idx === undefined) return `<span class="${cls}" data-tip="${tip}" aria-label="${tip}">${EYE_SVG}</span>`;
+  return `<button type="button" class="${cls}" data-tip="${tip} (click to toggle)" aria-label="${tip}"
+    aria-pressed="${known}" onclick="seToggleKnown(${idx}, this)">${EYE_SVG}</button>`;
+}
+
+// Updates the button in place: the auto-saver's click listener only saves for a button that is
+// still inside the modal, so re-rendering the rows here would drop the save.
+function seToggleKnown(idx, btn) {
+  const known = !_seOrgData[idx].known;
+  _seOrgData[idx].known = known;
+  const tip = known ? 'The runner knows this standing' : 'Hidden: the runner does not know this yet';
+  btn.classList.toggle('is-known', known);
+  btn.classList.toggle('is-hidden', !known);
+  btn.setAttribute('aria-pressed', String(known));
+  btn.setAttribute('aria-label', tip);
+  btn.dataset.tip = `${tip} (click to toggle)`;
 }
 
 function renderStandingEditor() {
@@ -1036,6 +1070,7 @@ function renderStandingEditor() {
           value="${val}" min="-10" max="10"
           oninput="seUpdateLabel(this,${i})">
         <span class="se-label ws-se-label ${cls}" id="se-lbl-${i}">${standingLabel(val)}</span>
+        ${standingEye(o.known, i)}
       </div>`;
   }).join('');
   document.getElementById('seBody').innerHTML = rows ||
@@ -1061,11 +1096,11 @@ function closeStandingEditor() {
   wsReloadIfSaved();
 }
 
-// Auto-save target: write only the rows whose value changed since the last save. A row that goes
-// back to 0 is deleted; a new non-zero row is created and remembers its id, so a later edit
-// updates it instead of creating a duplicate.
+// Auto-save target: write only the rows whose value or known flag changed since the last save. A
+// row that goes back to 0 is deleted; a new non-zero row is created and remembers its id, so a later
+// edit updates it instead of creating a duplicate.
 async function saveStandingEditor() {
-  const changes = _seOrgData.filter(o => o.standing !== o.saved);
+  const changes = _seOrgData.filter(o => o.standing !== o.saved || o.known !== o.savedKnown);
   const failed = [];
   for (const o of changes) {
     const want = o.standing;
@@ -1077,7 +1112,7 @@ async function saveStandingEditor() {
       } else if (o.standing_id !== null) {
         const r = await apiFetch(`${API}/reputation/standings/${o.standing_id}`, {
           method: 'PATCH',
-          body: JSON.stringify({ standing: want }),
+          body: JSON.stringify({ standing: want, known: o.known }),
         });
         if (!r.ok) await apiThrow(r);
       } else if (want !== 0) {
@@ -1087,12 +1122,14 @@ async function saveStandingEditor() {
             character_id:    _seCharId,
             organization_id: o.org_id,
             standing:        want,
+            known:           o.known,
           }),
         });
         if (!r.ok) await apiThrow(r);
         o.standing_id = (await r.json()).id ?? null;
       }
       o.saved = want;
+      o.savedKnown = o.known;
       _wsSaved = true;
     } catch(e) {
       failed.push(o.org_name);
@@ -1102,7 +1139,7 @@ async function saveStandingEditor() {
   if (failed.length) throw new Error(`${failed.length} standing(s) failed (${failed.join(', ')})`);
 }
 const standingSaver = wsSaver('standingEditorOverlay', 'standingFoot', saveStandingEditor,
-  () => JSON.stringify(_seOrgData.map(o => o.standing)));
+  () => JSON.stringify(_seOrgData.map(o => [o.standing, o.known])));
 async function requestCloseStanding() {
   if (wsIsOpen('standingEditorOverlay') && await standingSaver.flush()) closeStandingEditor();
 }

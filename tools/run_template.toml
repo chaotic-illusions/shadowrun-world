@@ -112,6 +112,7 @@ clarifications = [
 # org = "Organization Name"
 # delta = -2
 # reason = "Why"
+# hidden = true                # optional: the runners don't know yet; reveal it later in World State
 
 # -- Karma, applied to each Dossier through the run (every 10th point earned goes to Karma Pool)
 [karma]

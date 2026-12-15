@@ -1,5 +1,5 @@
 from datetime import date
-from sqlalchemy import String, Text, Integer, Date, ForeignKey, UniqueConstraint
+from sqlalchemy import Boolean, String, Text, Integer, Date, ForeignKey, UniqueConstraint, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base
 
@@ -37,6 +37,9 @@ class OrgStanding(Base):
     standing: Mapped[int] = mapped_column(Integer, default=0)
     standings_updated_at: Mapped[date | None] = mapped_column(Date, default=None)
     notes: Mapped[str | None] = mapped_column(Text, default=None)
+    # False: the runner doesn't know where they stand yet (a Johnson's real backer, a corp that has
+    # their faces). It counts like any other standing, but only the GM sees it until revealed.
+    known: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
 
     __table_args__ = (
         UniqueConstraint("character_id", "organization_id", name="uq_org_standing_char_org"),

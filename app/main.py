@@ -194,6 +194,13 @@ async def _ensure_org_affiliation_contact_type_column():
         print("[startup] Added organizations.affiliation_contact_type column")
 
 
+async def _ensure_org_standing_known_column():
+    """Startup safety migration for org_standings.known (alembic a6c3e9f2d817 adds it too).
+    Existing standings start known. Idempotent."""
+    if await _ensure_sqlite_column("org_standings", "known", "BOOLEAN NOT NULL DEFAULT 1"):
+        print("[startup] Added org_standings.known column")
+
+
 async def _ensure_org_divisions_column():
     """Add the embedded division registry to legacy SQLite organization tables."""
     if await _ensure_sqlite_column("organizations", "divisions", "JSON NOT NULL DEFAULT '[]'"):
@@ -676,6 +683,7 @@ async def lifespan(app: FastAPI):
         await _ensure_character_is_independent_column()
         await _ensure_org_affiliation_contact_type_column()
         await _ensure_org_divisions_column()
+        await _ensure_org_standing_known_column()
         await _ensure_location_is_active_column()
         await _ensure_source_adventure_columns()
         await _ensure_catalog_scope_columns()

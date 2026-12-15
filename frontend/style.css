@@ -1695,6 +1695,12 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
   font-size: var(--fs-md); text-align: center; box-sizing: border-box;
 }
 .ws-se-label    { flex: 0 0 90px; overflow: hidden; white-space: nowrap; font-size: var(--fs-xs); letter-spacing: 1px; }
+/* Standing visibility eye (world-state.js standingEye): bright = the runner knows, grey = hidden */
+.ws-eye         { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; line-height: 0; }
+button.ws-eye   { background: none; border: 1px solid transparent; padding: 2px; cursor: pointer; border-radius: 2px; }
+button.ws-eye:hover { border-color: #2a2a2a; }
+.ws-eye.is-known  { color: var(--straw); }
+.ws-eye.is-hidden { color: #555; }
 .ws-allies-hd   { color: var(--green-dim); font-size: var(--fs-sm); letter-spacing: .08em; margin-bottom: 6px; }
 .ws-enemies-hd  { color: var(--red);       font-size: var(--fs-sm); letter-spacing: .08em; opacity: .7; margin-bottom: 6px; }
 .ws-sec-hd      { font-size: var(--lbl-fs); letter-spacing: .1em; margin-bottom: 6px; font-weight: 600; text-transform: uppercase; }

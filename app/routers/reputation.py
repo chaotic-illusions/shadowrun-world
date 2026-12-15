@@ -148,6 +148,7 @@ async def list_org_standings(
         q = q.where(
             OrgStanding.organization_id.in_(select(Organization.id).where(Organization.is_active == True)),  # noqa: E712
             OrgStanding.character_id.not_in(_inactive_npc_ids_query()),
+            OrgStanding.known == True,  # noqa: E712 -- hidden standings are GM-only until revealed
         )
     result = await db.execute(q)
     rows = [OrgStandingRead.model_validate(r).model_dump() for r in result.scalars().all()]

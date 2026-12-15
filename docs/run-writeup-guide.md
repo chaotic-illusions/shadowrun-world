@@ -28,7 +28,9 @@ What goes where:
 - **`[[npc]]` / `[[location]]`**: new people and places the run introduced. `description` is what
   players see; `notes` is GM-only. Anything already on the site with the same name is left alone.
 - **`[[change]]`**: street cred, notoriety, public awareness, heat, org standing. One entry can list
-  several runners. Automatic ally/rival knock-on standings are *not* applied.
+  several runners. Automatic ally/rival knock-on standings are *not* applied. An org standing with
+  `hidden = true` counts like any other, but only the GM sees it until you tick "known" for it in
+  World State > Edit (a Johnson's real backer, a corp that has the runners' faces).
 - **`[karma]`**: each runner's award. It goes straight onto their Dossier (every 10th point earned
   lands in Karma Pool), and the run records it, so a corrected number later moves only the change.
 - **`[[headline]]`**: news for the World State ticker. Outlets must exist in Tools > News. New

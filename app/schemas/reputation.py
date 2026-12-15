@@ -59,6 +59,7 @@ class OrgStandingBase(BaseModel):
     standing: int = 0
     standings_updated_at: Optional[date] = None
     notes: Optional[str] = None
+    known: bool = True
 
 
 class OrgStandingCreate(OrgStandingBase):
@@ -71,6 +72,7 @@ class OrgStandingUpdate(BaseModel):
     standing: Optional[int] = None
     standings_updated_at: Optional[date] = None
     notes: Optional[str] = None
+    known: Optional[bool] = None
 
 
 class OrgStandingRead(OrgStandingBase):
