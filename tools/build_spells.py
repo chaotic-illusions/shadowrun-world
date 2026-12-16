@@ -190,8 +190,10 @@ for n, lv in zip((1, 2, 3, 4), "LMSD"):
     add(f"Increase +{n} Cybered Attribute", "health", "SR2", 155, "P", "T", "S", drain(3, lv), "2 × Attribute", ONE,
         f"Increases one of the subject's cybernetically modified Attributes by {n}.", effect)
 for n, lv in zip((1, 2, 3), "MSD"):
-    add(f"+{n} Initiative Di{'e' if n == 1 else 'ce'}", "health", "SR2", 155, "M", "T", "S", drain(0, lv), "2 × Reaction", ONE,
-        f"Increase Reflexes: adds {n} Initiative di{'e' if n == 1 else 'ce'} to a voluntary subject.",
+    # The book's table lists one spell per level under an "Increase Reflexes" heading; each is learned
+    # separately, and characters write them as "Increase Reflexes +2" (Prime Runners, Awakenings).
+    add(f"Increase Reflexes +{n}", "health", "SR2", 155, "M", "T", "S", drain(0, lv), "2 × Reaction", ONE,
+        f"Adds {n} Initiative di{'e' if n == 1 else 'ce'} to a voluntary subject.",
         ["There is no cybered version: characters with cybernetic enhancements that add Initiative dice (such as wired reflexes) cannot be boosted by this spell."])
 HEALING = ["Each success on the Spell Success Test heals 1 box of damage.",
            "The spell must be maintained for a base time set by the subject's wound level: Deadly 20 turns, Serious 15, Moderate 10, Light 5.",
